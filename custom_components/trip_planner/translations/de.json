@@ -1,0 +1,66 @@
+{
+  "title": "Fahrtenplaner",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fahrtenplaner",
+        "description": "Plant Autofahrten und sagt EOS, bis wann das Auto geladen sein muss. Fahrten werden in der Karte \"Fahrtenplaner\" auf einem Dashboard eingetragen.",
+        "data": {
+          "default_level_entity": "Standard-Ladestand",
+          "limit_entities": "Ladegrenzen"
+        },
+        "data_description": {
+          "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
+          "limit_entities": "Das Auto wird nie über die niedrigste dieser Grenzen geladen. Fahrten, die mehr brauchen, zeigen eine Warnung; die Grenzen werden nie geändert."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Bereits eingerichtet. Es kann nur einen Fahrtenplaner geben."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Fahrtenplaner",
+        "data": {
+          "default_level_entity": "Standard-Ladestand",
+          "limit_entities": "Ladegrenzen"
+        },
+        "data_description": {
+          "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
+          "limit_entities": "Das Auto wird nie über die niedrigste dieser Grenzen geladen. Fahrten, die mehr brauchen, zeigen eine Warnung; die Grenzen werden nie geändert."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "charge_limit_too_low": {
+        "name": "Ladegrenze zu niedrig"
+      }
+    },
+    "calendar": {
+      "trips": {
+        "name": "Fahrten"
+      }
+    },
+    "sensor": {
+      "next_departure": {
+        "name": "Nächste Abfahrt"
+      },
+      "needed_charge_level": {
+        "name": "Benötigter Ladestand"
+      },
+      "expected_return": {
+        "name": "Erwartete Rückkehr"
+      }
+    }
+  },
+  "issues": {
+    "trips_lost": {
+      "title": "Die geplanten Fahrten fehlen",
+      "description": "Die Datei `.storage/trip_planner.trips` fehlt oder ist nicht lesbar. Bis wieder eine Fahrt gespeichert wird, nutzt EOS seine Ersatzregel und lädt das Auto für jeden Morgen. Datei aus einem Backup wiederherstellen und neu starten, oder die Fahrten neu eintragen."
+    }
+  }
+}

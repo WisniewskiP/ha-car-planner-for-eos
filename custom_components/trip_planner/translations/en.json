@@ -1,0 +1,66 @@
+{
+  "title": "Trip Planner",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Trip Planner",
+        "description": "Plans car trips and tells EOS when the car must be charged. Trips are entered in the card \"Trip planner\" on a dashboard.",
+        "data": {
+          "default_level_entity": "Default charge level",
+          "limit_entities": "Charge limits"
+        },
+        "data_description": {
+          "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
+          "limit_entities": "The car is never charged above the lowest of these. Trips that need more get a warning; the limits are never changed."
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up. There can be only one trip planner."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Trip Planner",
+        "data": {
+          "default_level_entity": "Default charge level",
+          "limit_entities": "Charge limits"
+        },
+        "data_description": {
+          "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
+          "limit_entities": "The car is never charged above the lowest of these. Trips that need more get a warning; the limits are never changed."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "charge_limit_too_low": {
+        "name": "Charge limit too low"
+      }
+    },
+    "calendar": {
+      "trips": {
+        "name": "Trips"
+      }
+    },
+    "sensor": {
+      "next_departure": {
+        "name": "Next departure"
+      },
+      "needed_charge_level": {
+        "name": "Needed charge level"
+      },
+      "expected_return": {
+        "name": "Expected return"
+      }
+    }
+  },
+  "issues": {
+    "trips_lost": {
+      "title": "The planned car trips are missing",
+      "description": "The file `.storage/trip_planner.trips` is gone or unreadable. Until you save a trip again, EOS uses its fallback and charges the car for every morning. Restore the file from a backup and restart, or enter the trips again."
+    }
+  }
+}

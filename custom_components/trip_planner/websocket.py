@@ -1,0 +1,210 @@
+"""WebSocket commands for the card."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
+from functools import wraps
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import ActiveConnection
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import config_validation as cv
+
+from .const import DOMAIN, MAX_LIST_DAYS
+from .manager import TripManager
+from .model import SCOPE_ALL, SCOPES, Occurrence, Trip, TripError, TripInput
+
+CALENDAR = f"calendar.{DOMAIN}_trips"  # access follows the permissions of this entity
+
+
+def _local_datetime(value: Any) -> datetime:
+    """'2026-12-16T07:00': local time of the house, without a zone."""
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (TypeError, ValueError) as err:
+        raise vol.Invalid("invalid date and time") from err
+    if parsed.tzinfo is not None:
+        raise vol.Invalid("expected local time without a time zone")
+    return parsed
+
+
+TRIP_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): cv.string,
+        vol.Required("departure"): _local_datetime,
+        vol.Optional("return", default=None): vol.Any(None, _local_datetime),
+        vol.Optional("level", default=None): vol.Any(None, vol.Coerce(float)),
+        vol.Optional("days", default=list): [vol.Coerce(int)],
+        vol.Optional("until", default=None): vol.Any(None, cv.date),
+    }
+)
+DAY = vol.Any(None, cv.date)
+
+
+def async_register_commands(hass: HomeAssistant) -> None:
+    for command in (ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore):
+        websocket_api.async_register_command(hass, command)
+
+
+def _manager(hass: HomeAssistant, connection: ActiveConnection, policy: str) -> TripManager:
+    if not connection.user.permissions.check_entity(CALENDAR, policy):
+        raise Unauthorized(entity_id=CALENDAR)
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            return entry.runtime_data
+    raise HomeAssistantError("The trip planner is not running")
+
+
+def _edits(apply: Callable[[TripManager, dict[str, Any]], None]) -> Callable[..., Any]:
+    """Run an edit, store it, and turn invalid input into an error the card can translate."""
+
+    @wraps(apply)
+    async def handler(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+        manager = _manager(hass, connection, POLICY_CONTROL)
+        try:
+            apply(manager, msg)
+        except TripError as err:
+            connection.send_error(msg["id"], err.key, str(err))
+            return
+        await manager.async_changed()
+        connection.send_result(msg["id"])
+
+    return websocket_api.async_response(handler)
+
+
+def _stamp(value: datetime | None) -> str | None:
+    return value.isoformat(timespec="minutes") if value else None
+
+
+def _occurrence(manager: TripManager, occ: Occurrence) -> dict[str, Any]:
+    return {
+        "uid": occ.uid,
+        "day": occ.day.isoformat(),
+        "name": occ.name,
+        "departure": _stamp(occ.departure),
+        "return": _stamp(occ.return_),
+        "level": occ.level,
+        "effective_level": manager.level(occ),
+        "over_limit": manager.exceeds_limit(occ),
+        "recurring": occ.recurring,
+        "changed": occ.changed,
+        "cancelled": occ.cancelled,
+    }
+
+
+def _trip(trip: Trip) -> dict[str, Any]:
+    first = trip.base_occurrence(trip.departure.date())
+    return {
+        "name": trip.name,
+        "departure": _stamp(first.departure),
+        "return": _stamp(first.return_),
+        "level": trip.level,
+        "days": list(trip.days),
+        "until": trip.until.isoformat() if trip.until else None,
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/list",
+        vol.Required("start"): cv.date,
+        vol.Required("end"): cv.date,  # inclusive
+    }
+)
+@callback
+def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Occurrences from `start` to `end`, the series they belong to, and the limits."""
+    manager = _manager(hass, connection, POLICY_READ)
+    start: date = msg["start"]
+    end: date = msg["end"]
+    if not start <= end <= start + timedelta(days=MAX_LIST_DAYS):
+        connection.send_error(msg["id"], "invalid_range", f"The range must be 1 to {MAX_LIST_DAYS} days")
+        return
+    midnight = datetime.min.time()
+    found = manager.book.occurrences(
+        datetime.combine(start, midnight), datetime.combine(end + timedelta(days=1), midnight), cancelled=True
+    )
+    limit = manager.limit
+    connection.send_result(
+        msg["id"],
+        {
+            "occurrences": [_occurrence(manager, occ) for occ in found],
+            "trips": {uid: _trip(manager.book.trips[uid]) for uid in {occ.uid for occ in found}},
+            "default_level": manager.default_level,
+            "limit": {"level": limit.level, "name": limit.name} if limit else None,
+            "status": manager.status,
+            "can_edit": connection.user.permissions.check_entity(CALENDAR, POLICY_CONTROL),
+        },
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe"})
+@callback
+def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Tell the card when the trips were changed (also from another device)."""
+    manager = _manager(hass, connection, POLICY_READ)
+
+    @callback
+    def changed() -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], {"changed": True}))
+
+    connection.subscriptions[msg["id"]] = manager.async_listen(changed, only_trips=True)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/save",
+        vol.Required("trip"): TRIP_SCHEMA,
+        vol.Optional("uid"): str,  # missing = new trip
+        vol.Optional("scope", default=SCOPE_ALL): vol.In(SCOPES),
+        vol.Optional("day", default=None): DAY,
+    }
+)
+@_edits
+def ws_save(manager: TripManager, msg: dict[str, Any]) -> None:
+    trip = msg["trip"]
+    data = TripInput(
+        name=trip["name"],
+        departure=trip["departure"],
+        return_=trip["return"],
+        level=trip["level"],
+        days=tuple(trip["days"]),
+        until=trip["until"],
+    )
+    if "uid" in msg:
+        manager.book.edit(msg["uid"], data, msg["scope"], msg["day"])
+    else:
+        manager.book.add(data)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/cancel",
+        vol.Required("uid"): str,
+        vol.Optional("scope", default=SCOPE_ALL): vol.In(SCOPES),
+        vol.Optional("day", default=None): DAY,
+    }
+)
+@_edits
+def ws_cancel(manager: TripManager, msg: dict[str, Any]) -> None:
+    manager.book.cancel(msg["uid"], msg["scope"], msg["day"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/restore",
+        vol.Required("uid"): str,
+        vol.Required("day"): cv.date,
+    }
+)
+@_edits
+def ws_restore(manager: TripManager, msg: dict[str, Any]) -> None:
+    manager.book.restore(msg["uid"], msg["day"])

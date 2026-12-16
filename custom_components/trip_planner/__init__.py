@@ -1,0 +1,40 @@
+"""Trip Planner: car trips that tell EOS when the car must be charged, and how far."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .const import CARD_FILE, CARD_URL, DOMAIN, VERSION
+from .manager import TripManager, TripPlannerConfigEntry
+from .websocket import async_register_commands
+
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Serve the card and register its commands, once per start."""
+    path = Path(__file__).parent / "frontend" / CARD_FILE
+    await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), cache_headers=False)])
+    frontend.add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    async_register_commands(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> bool:
+    manager = TripManager(hass, entry)
+    await manager.async_start()
+    entry.runtime_data = manager
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> bool:
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
