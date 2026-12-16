@@ -279,13 +279,25 @@ class TripBook:
             raise TripError("not_found", "This occurrence no longer exists")
         return trip, day
 
+    def find(self, uid: str, day: date | str | None = None) -> Occurrence | None:
+        """One occurrence; `day` is only needed for a series."""
+        if (trip := self.trips.get(uid)) is None:
+            return None
+        if not trip.recurring:
+            return trip.occurrence(trip.departure.date())
+        if isinstance(day, str):
+            day = date.fromisoformat(day)
+        return trip.occurrence(day) if day and trip.occurs_on(day) else None
+
     def add(self, data: TripInput) -> Trip:
         trip = Trip.from_input(data)
         self.trips[trip.uid] = trip
         return trip
 
-    def edit(self, uid: str, data: TripInput, scope: str = SCOPE_ALL, day: date | None = None) -> None:
+    def edit(self, uid: str, data: TripInput, scope: str = SCOPE_ALL, day: date | None = None) -> str:
         """Change a single trip or a whole series, one occurrence, or an occurrence and all after it.
+
+        Returns the uid the changed trips have now: "all after it" become a series of their own.
 
         Changes made to single occurrences survive an edit of their series, as long as the series still has
         that day.
@@ -296,11 +308,11 @@ class TripBook:
             new.exceptions = dict(trip.exceptions)
             new.prune()
             self.trips[uid] = new
-            return
+            return uid
         trip, day = self._get_day(uid, day)
         if scope == SCOPE_ONE:
             self._edit_one(trip, day, data)
-            return
+            return uid
         if data.departure.date() < day:
             raise TripError("start_before_split", "The new first day is before the chosen trip")
         new = Trip.from_input(data)
@@ -308,6 +320,7 @@ class TripBook:
         new.prune()
         self._end_before(trip, day)
         self.trips[new.uid] = new
+        return new.uid
 
     def _edit_one(self, trip: Trip, day: date, data: TripInput) -> None:
         if data.days or data.until:

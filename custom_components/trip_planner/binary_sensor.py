@@ -32,7 +32,7 @@ class ChargeLimitTooLow(TripEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        limit = self.manager.limit
+        limit = self.manager.limits.normal
         return {
             "limit": limit.level if limit else None,
             "limit_entity": limit.entity_id if limit else None,

@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
@@ -17,9 +15,12 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_AUTO_RAISE,
+    CONF_CAR_LIMIT_ENTITY,
     CONF_DEFAULT_LEVEL_ENTITY,
     CONF_INITIALIZED,
-    CONF_LIMIT_ENTITIES,
+    CONF_MAX_LEVEL_ENTITY,
+    CONF_WARN,
     DOMAIN,
     FALLBACK_LEVEL,
     LOOKAHEAD,
@@ -31,18 +32,10 @@ from .const import (
     WARN_AHEAD,
     WINDOW,
 )
+from .limits import LimitControl
 from .model import Occurrence, Plan, Trip, TripBook, make_plan
 
 _LOGGER = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class Limit:
-    """The lowest charge limit that is known right now."""
-
-    level: float
-    entity_id: str
-    name: str
 
 
 class TripManager:
@@ -54,6 +47,8 @@ class TripManager:
         self.book = TripBook()
         self.status = STATUS_OK
         self.plan = Plan()
+        self.limits = LimitControl(self)
+        self._step_waiting = False
         self.over_limit: list[Occurrence] = []
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY, atomic_writes=True)
         self._listeners: list[tuple[Callable[[], None], bool]] = []
@@ -64,6 +59,7 @@ class TripManager:
         data = await self._store.async_load()
         if data is not None:
             self.book = TripBook([Trip.from_dict(item) for item in data["trips"]])
+            self.limits.load(data.get("limits", {}))
             ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
         elif self.entry.data.get(CONF_INITIALIZED):
             # The file was there before and is gone or unreadable. "No trips" would silently leave the car
@@ -79,7 +75,7 @@ class TripManager:
                 translation_key=STATUS_TRIPS_LOST,
             )
         else:
-            await self._async_save()
+            await self.async_save()
             self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, CONF_INITIALIZED: True})
         self.refresh()
 
@@ -88,12 +84,22 @@ class TripManager:
         if watched:
             self.entry.async_on_unload(async_track_state_change_event(self.hass, watched, self._on_time))
 
-    async def _async_save(self) -> None:
-        await self._store.async_save({"trips": [trip.as_dict() for trip in self.book.trips.values()]})
+    async def async_save(self) -> None:
+        await self._store.async_save(
+            {"trips": [trip.as_dict() for trip in self.book.trips.values()], "limits": self.limits.as_dict()}
+        )
+
+    async def async_set_back_for_good(self) -> None:
+        """When the integration is removed."""
+        if data := await self._store.async_load():
+            self.book = TripBook([Trip.from_dict(item) for item in data["trips"]])
+            self.limits.load(data.get("limits", {}))
+            if self.limits.records:
+                await self.limits.async_set_back()
 
     async def async_changed(self) -> None:
         """Store and publish after an edit."""
-        await self._async_save()
+        await self.async_save()
         if self.status != STATUS_OK:
             self.status = STATUS_OK
             ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
@@ -109,37 +115,30 @@ class TripManager:
         return self._option(CONF_DEFAULT_LEVEL_ENTITY)
 
     @property
-    def limit_entities(self) -> list[str]:
-        return self._option(CONF_LIMIT_ENTITIES) or []
+    def car_limit_entity(self) -> str | None:
+        return self._option(CONF_CAR_LIMIT_ENTITY)
 
-    def _number(self, entity_id: str | None) -> float | None:
-        state = self.hass.states.get(entity_id) if entity_id else None
-        if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
-            return None
-        try:
-            return float(state.state)
-        except ValueError:
-            return None
+    @property
+    def limit_entities(self) -> list[str]:
+        """The car's limit and the planner's own maximum; the lower one counts."""
+        both = (self.car_limit_entity, self._option(CONF_MAX_LEVEL_ENTITY))
+        return list(dict.fromkeys(e for e in both if e))
+
+    @property
+    def warn(self) -> bool:
+        return self._option(CONF_WARN) is not False
+
+    @property
+    def auto_raise(self) -> bool:
+        return bool(self._option(CONF_AUTO_RAISE)) and self.car_limit_entity is not None
 
     @property
     def default_level(self) -> float:
-        level = self._number(self.default_level_entity)
+        level = self.limits.value(self.default_level_entity) if self.default_level_entity else None
         return FALLBACK_LEVEL if level is None else level
-
-    @property
-    def limit(self) -> Limit | None:
-        known = [(level, e) for e in self.limit_entities if (level := self._number(e)) is not None]
-        if not known:
-            return None
-        level, entity_id = min(known, key=lambda item: item[0])
-        state = self.hass.states.get(entity_id)
-        return Limit(level, entity_id, state.name if state else entity_id)
 
     def level(self, occ: Occurrence) -> float:
         return self.default_level if occ.level is None else occ.level
-
-    def exceeds_limit(self, occ: Occurrence) -> bool:
-        return (limit := self.limit) is not None and self.level(occ) > limit.level
 
     # ---- plan ----
 
@@ -153,8 +152,24 @@ class TripManager:
         self.plan = make_plan(
             self.book, now, dt_util.get_default_time_zone(), self.default_level, WINDOW, MIN_HOME_TIME, LOOKAHEAD
         )
-        local_now = now.replace(tzinfo=None)
-        self.over_limit = [o for o in self.book.occurrences(local_now, local_now + WARN_AHEAD) if self.exceeds_limit(o)]
+        self.async_publish(trips_changed)
+        if not self._step_waiting:  # one waiting step is enough: it looks at the newest state
+            self._step_waiting = True
+            self.entry.async_create_background_task(self.hass, self._async_limits(), "trip_planner limits")
+
+    async def _async_limits(self) -> None:
+        self._step_waiting = False
+        await self.limits.async_step()
+
+    @callback
+    def async_publish(self, trips_changed: bool = False) -> None:
+        """Update the entities and cards."""
+        local_now = dt_util.now().replace(tzinfo=None)
+        self.over_limit = [
+            occ
+            for occ in self.book.occurrences(local_now, local_now + WARN_AHEAD)
+            if self.warn and self.limits.trip_state(occ) == "over"
+        ]
         for listener, only_trips in list(self._listeners):
             if trips_changed or not only_trips:
                 listener()

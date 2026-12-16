@@ -7,16 +7,25 @@
         "description": "Plans car trips and tells EOS when the car must be charged. Trips are entered in the card \"Trip planner\" on a dashboard.",
         "data": {
           "default_level_entity": "Default charge level",
-          "limit_entities": "Charge limits"
+          "car_limit_entity": "Car's charge limit",
+          "max_level_entity": "Planner's maximum charge level",
+          "warn": "Show a warning when a trip needs more than the limit",
+          "auto_raise": "Raise the limit automatically"
         },
         "data_description": {
           "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
-          "limit_entities": "The car is never charged above the lowest of these. Trips that need more get a warning; the limits are never changed."
+          "car_limit_entity": "The number entity that sets how far the car charges. It is needed for the button \"Raise limit\" and for raising automatically. Leave it empty and nothing is ever changed.",
+          "max_level_entity": "The maximum your energy planner (EOS) uses for the car, if it has one. The lower of the two limits counts, so both are raised and set back together.",
+          "warn": "If you turn this off and do not raise the limit automatically, a trip that needs more than the limit leaves with too little charge, without a warning. The list still shows the needed and the reachable level. Failures are always shown.",
+          "auto_raise": "At most 36 hours before departure, the limits are raised as far as the trip needs, and set back at the planned departure. Needs the car's charge limit. A limit you change by hand is left alone."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Already set up. There can be only one trip planner."
+    },
+    "error": {
+      "car_limit_needed": "Choose the car's charge limit first, or turn this off."
     }
   },
   "options": {
@@ -25,13 +34,22 @@
         "title": "Trip Planner",
         "data": {
           "default_level_entity": "Default charge level",
-          "limit_entities": "Charge limits"
+          "car_limit_entity": "Car's charge limit",
+          "max_level_entity": "Planner's maximum charge level",
+          "warn": "Show a warning when a trip needs more than the limit",
+          "auto_raise": "Raise the limit automatically"
         },
         "data_description": {
           "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
-          "limit_entities": "The car is never charged above the lowest of these. Trips that need more get a warning; the limits are never changed."
+          "car_limit_entity": "The number entity that sets how far the car charges. It is needed for the button \"Raise limit\" and for raising automatically. Leave it empty and nothing is ever changed.",
+          "max_level_entity": "The maximum your energy planner (EOS) uses for the car, if it has one. The lower of the two limits counts, so both are raised and set back together.",
+          "warn": "If you turn this off and do not raise the limit automatically, a trip that needs more than the limit leaves with too little charge, without a warning. The list still shows the needed and the reachable level. Failures are always shown.",
+          "auto_raise": "At most 36 hours before departure, the limits are raised as far as the trip needs, and set back at the planned departure. Needs the car's charge limit. A limit you change by hand is left alone."
         }
       }
+    },
+    "error": {
+      "car_limit_needed": "Choose the car's charge limit first, or turn this off."
     }
   },
   "entity": {
@@ -61,6 +79,14 @@
     "trips_lost": {
       "title": "The planned car trips are missing",
       "description": "The file `.storage/trip_planner.trips` is gone or unreadable. Until you save a trip again, EOS uses its fallback and charges the car for every morning. Restore the file from a backup and restart, or enter the trips again."
+    },
+    "raise_failed": {
+      "title": "The charge limit could not be raised",
+      "description": "\"{name}\" could not be set to {value} % for a planned trip. The car may leave with too little charge. Check the entity and the car's app, or set the limit by hand."
+    },
+    "restore_failed": {
+      "title": "The charge limit could not be set back",
+      "description": "\"{name}\" could not be set back to {value} % after a trip. The planner keeps trying every 5 minutes. You can also set it by hand."
     }
   }
 }

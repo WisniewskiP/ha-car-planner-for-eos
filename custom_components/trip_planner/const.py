@@ -3,14 +3,15 @@
 from datetime import timedelta
 
 DOMAIN = "trip_planner"
-VERSION = "0.1.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+VERSION = "0.2.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
-CONF_LIMIT_ENTITIES = "limit_entities"
+CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
+CONF_MAX_LEVEL_ENTITY = "max_level_entity"
+CONF_WARN = "warn"
+CONF_AUTO_RAISE = "auto_raise"
 CONF_INITIALIZED = "initialized"
 
-DEFAULT_LEVEL_ENTITY = "input_number.car_for_eos_departure_soc"
-DEFAULT_LIMIT_ENTITIES = ["number.my_car_charge_limit", "input_number.car_for_eos_max_soc"]
 FALLBACK_LEVEL = 80.0
 
 # Trips departing within this window count for the needed charge level. The EOS package uses the same

@@ -7,16 +7,25 @@
         "description": "Plant Autofahrten und sagt EOS, bis wann das Auto geladen sein muss. Fahrten werden in der Karte \"Fahrtenplaner\" auf einem Dashboard eingetragen.",
         "data": {
           "default_level_entity": "Standard-Ladestand",
-          "limit_entities": "Ladegrenzen"
+          "car_limit_entity": "Ladegrenze des Autos",
+          "max_level_entity": "Höchster Ladestand des Planers",
+          "warn": "Warnen, wenn eine Fahrt mehr braucht als die Grenze",
+          "auto_raise": "Grenze automatisch anheben"
         },
         "data_description": {
           "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
-          "limit_entities": "Das Auto wird nie über die niedrigste dieser Grenzen geladen. Fahrten, die mehr brauchen, zeigen eine Warnung; die Grenzen werden nie geändert."
+          "car_limit_entity": "Die Zahlen-Entität, die festlegt, wie weit das Auto lädt. Nötig für den Knopf \"Grenze anheben\" und das automatische Anheben. Leer lassen, dann wird nie etwas geändert.",
+          "max_level_entity": "Der höchste Ladestand, den dein Energieplaner (EOS) für das Auto nutzt, falls es einen gibt. Die niedrigere der beiden Grenzen zählt, daher werden beide zusammen angehoben und zurückgesetzt.",
+          "warn": "Wenn du das ausschaltest und die Grenze nicht automatisch angehoben wird, startet eine Fahrt, die mehr als die Grenze braucht, ohne Warnung mit zu wenig Ladung. Die Liste zeigt weiterhin den nötigen und den erreichbaren Ladestand. Fehler werden immer angezeigt.",
+          "auto_raise": "Höchstens 36 Stunden vor der Abfahrt werden die Grenzen so weit angehoben, wie die Fahrt es braucht, und zur geplanten Abfahrt zurückgesetzt. Braucht die Ladegrenze des Autos. Eine von Hand geänderte Grenze bleibt, wie sie ist."
         }
       }
     },
     "abort": {
       "single_instance_allowed": "Bereits eingerichtet. Es kann nur einen Fahrtenplaner geben."
+    },
+    "error": {
+      "car_limit_needed": "Wähle zuerst die Ladegrenze des Autos, oder schalte das aus."
     }
   },
   "options": {
@@ -25,13 +34,22 @@
         "title": "Fahrtenplaner",
         "data": {
           "default_level_entity": "Standard-Ladestand",
-          "limit_entities": "Ladegrenzen"
+          "car_limit_entity": "Ladegrenze des Autos",
+          "max_level_entity": "Höchster Ladestand des Planers",
+          "warn": "Warnen, wenn eine Fahrt mehr braucht als die Grenze",
+          "auto_raise": "Grenze automatisch anheben"
         },
         "data_description": {
           "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
-          "limit_entities": "Das Auto wird nie über die niedrigste dieser Grenzen geladen. Fahrten, die mehr brauchen, zeigen eine Warnung; die Grenzen werden nie geändert."
+          "car_limit_entity": "Die Zahlen-Entität, die festlegt, wie weit das Auto lädt. Nötig für den Knopf \"Grenze anheben\" und das automatische Anheben. Leer lassen, dann wird nie etwas geändert.",
+          "max_level_entity": "Der höchste Ladestand, den dein Energieplaner (EOS) für das Auto nutzt, falls es einen gibt. Die niedrigere der beiden Grenzen zählt, daher werden beide zusammen angehoben und zurückgesetzt.",
+          "warn": "Wenn du das ausschaltest und die Grenze nicht automatisch angehoben wird, startet eine Fahrt, die mehr als die Grenze braucht, ohne Warnung mit zu wenig Ladung. Die Liste zeigt weiterhin den nötigen und den erreichbaren Ladestand. Fehler werden immer angezeigt.",
+          "auto_raise": "Höchstens 36 Stunden vor der Abfahrt werden die Grenzen so weit angehoben, wie die Fahrt es braucht, und zur geplanten Abfahrt zurückgesetzt. Braucht die Ladegrenze des Autos. Eine von Hand geänderte Grenze bleibt, wie sie ist."
         }
       }
+    },
+    "error": {
+      "car_limit_needed": "Wähle zuerst die Ladegrenze des Autos, oder schalte das aus."
     }
   },
   "entity": {
@@ -61,6 +79,14 @@
     "trips_lost": {
       "title": "Die geplanten Fahrten fehlen",
       "description": "Die Datei `.storage/trip_planner.trips` fehlt oder ist nicht lesbar. Bis wieder eine Fahrt gespeichert wird, nutzt EOS seine Ersatzregel und lädt das Auto für jeden Morgen. Datei aus einem Backup wiederherstellen und neu starten, oder die Fahrten neu eintragen."
+    },
+    "raise_failed": {
+      "title": "Die Ladegrenze konnte nicht angehoben werden",
+      "description": "\"{name}\" konnte für eine geplante Fahrt nicht auf {value} % gesetzt werden. Das Auto startet womöglich mit zu wenig Ladung. Prüfe die Entität und die App des Autos, oder setze die Grenze von Hand."
+    },
+    "restore_failed": {
+      "title": "Die Ladegrenze konnte nicht zurückgesetzt werden",
+      "description": "\"{name}\" konnte nach einer Fahrt nicht auf {value} % zurückgesetzt werden. Der Planer versucht es alle 5 Minuten weiter. Du kannst sie auch von Hand setzen."
     }
   }
 }

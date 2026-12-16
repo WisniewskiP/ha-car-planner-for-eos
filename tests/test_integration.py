@@ -33,7 +33,7 @@ async def listed(ws, start="2026-12-16", end="2027-01-06"):
 async def test_config_flow(hass, hass_client):
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"warn": True, "auto_raise": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert hass.states.get(DEPARTURE).state == "unknown"
@@ -49,12 +49,14 @@ async def test_config_flow(hass, hass_client):
 async def test_options_can_clear_the_limits(hass, entry):
     hass.states.async_set("input_number.car_for_eos_max_soc", "70")
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.runtime_data.limit.level == 70
+    assert entry.runtime_data.limits.normal.level == 70
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    await hass.config_entries.options.async_configure(result["flow_id"], {})
+    refused = await hass.config_entries.options.async_configure(result["flow_id"], {"warn": True, "auto_raise": True})
+    assert refused["errors"] == {"auto_raise": "car_limit_needed"}
+    await hass.config_entries.options.async_configure(result["flow_id"], {"warn": True, "auto_raise": False})
     await hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.limit is None
+    assert entry.runtime_data.limits.normal is None
 
 
 async def test_create_edit_cancel(hass, ws):
@@ -125,7 +127,7 @@ async def test_levels_limit_and_warning(hass, ws):
     assert level.attributes["decisive_trip"]["name"] == "Far"
     assert hass.states.get(LIMIT).state == "on"
     result, _ = await listed(ws)
-    assert [o["over_limit"] for o in result["occurrences"]] == [False, True]
+    assert [o["limit_state"] for o in result["occurrences"]] == [None, "over"]
     assert result["limit"] == {"level": 80, "name": "Charge limit"}
     hass.states.async_set("number.my_car_charge_limit", "100")
     await hass.async_block_till_done()

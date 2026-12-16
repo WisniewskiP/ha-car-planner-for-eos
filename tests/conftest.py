@@ -37,7 +37,8 @@ def entry(hass) -> MockConfigEntry:
         title="Trip planner",
         data={
             "default_level_entity": "input_number.car_for_eos_departure_soc",
-            "limit_entities": ["number.my_car_charge_limit", "input_number.car_for_eos_max_soc"],
+            "car_limit_entity": "number.my_car_charge_limit",
+            "max_level_entity": "input_number.car_for_eos_max_soc",
         },
     )
     entry.add_to_hass(hass)
@@ -45,17 +46,19 @@ def entry(hass) -> MockConfigEntry:
 
 
 @pytest.fixture
-async def ws(hass, hass_ws_client, berlin, entry):
+async def ws(hass, hass_ws_client, hass_access_token, berlin, entry):
     """Send a command to the set-up planner; returns the whole answer."""
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    client = await hass_ws_client(hass)
+    login = hass.auth.async_validate_access_token(hass_access_token)
 
     async def send(command: str, **data):
+        # a new connection and token each time: both expire when the clock jumps
+        client = await hass_ws_client(hass, hass.auth.async_create_access_token(login))
         await client.send_json_auto_id({"type": f"trip_planner/{command}", **data})
         answer = await client.receive_json()
+        await client.close()
         await hass.async_block_till_done()
         return answer
 
-    send.client = client
     return send

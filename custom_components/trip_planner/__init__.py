@@ -38,3 +38,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> None:
+    """Nobody would set raised limits back later, so try it now. The trips stay stored."""
+    await TripManager(hass, entry).async_set_back_for_good()

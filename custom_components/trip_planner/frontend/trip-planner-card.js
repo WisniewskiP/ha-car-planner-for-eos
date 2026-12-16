@@ -30,6 +30,23 @@ const TEXT = {
     carNow: (soc) => `Car now: ${soc} %`,
     inTime: (t) => `in ${t}`,
     overLimit: (need, limit, name) => `Needs ${need} %, but charging stops at ${limit} % (${name}).`,
+    neutralLimit: (need, reach) => `Needs ${need} %, reachable ${reach} %.`,
+    raise: "Raise limit", raising: "The limit is being raised …",
+    raiseOnly: (level) => `The limit can be raised to ${level} % at most.`,
+    raisedTo: (level) => `limit raised to ${level} %`,
+    raiseLater: (need, limit) => `Needs ${need} %, the limit is ${limit} %. It is raised automatically 36 h before a departure.`,
+    raisedTitle: "Charge limit raised", automatically: "automatically",
+    raisedFor: (trips) => `For: ${trips}`,
+    limitLine: (name, set, previous) => `${name}: ${set} %, back to ${previous} % at departure`,
+    settingBack: (name, value) => `${name} is being set back to ${value} % …`,
+    byHand: (name) => `${name} was changed by hand and stays as it is.`,
+    setBack: "Set back now",
+    problem: {
+      unavailable: (n) => `${n} is not available right now. It is tried again as soon as it is.`,
+      raise: (n, v) => `${n} could not be set to ${v} %. Trying again.`,
+      raiseGivenUp: (n, v) => `${n} could not be set to ${v} %. Press “Raise limit” to try again, or set it by hand.`,
+      restore: (n, v) => `${n} could not be set back to ${v} %. Trying again every 5 minutes.`,
+    },
     defaultLevel: "default",
     back: "back", returnUnknown: "return unknown",
     changed: "changed", cancelled: "cancelled", departed: "departed",
@@ -53,7 +70,7 @@ const TEXT = {
       return_before_departure: "The return must be after the departure.", trip_too_long: "The return must be within 60 days.",
       invalid_level: "The charge level must be between 1 and 100 %.", invalid_days: "Please choose at least one weekday.",
       until_before_start: "The last day is before the first day.", no_occurrence: "No day in this period matches the chosen weekdays.",
-      start_before_split: "The first day must not be before the trip you chose.", not_found: "This trip no longer exists.",
+      cannot_raise: "The limit cannot be raised for this trip.", start_before_split: "The first day must not be before the trip you chose.", not_found: "This trip no longer exists.",
       unauthorized: "You may not change trips.", past: "This departure is in the past.", invalid_range: "Please check the period.",
     },
     failed: (m) => `Not saved: ${m}`,
@@ -77,6 +94,23 @@ const TEXT = {
     carNow: (soc) => `Auto jetzt: ${soc} %`,
     inTime: (t) => `in ${t}`,
     overLimit: (need, limit, name) => `Braucht ${need} %, geladen wird aber nur bis ${limit} % (${name}).`,
+    neutralLimit: (need, reach) => `Braucht ${need} %, erreichbar ${reach} %.`,
+    raise: "Grenze anheben", raising: "Die Grenze wird angehoben …",
+    raiseOnly: (level) => `Die Grenze lässt sich höchstens auf ${level} % anheben.`,
+    raisedTo: (level) => `Grenze auf ${level} % angehoben`,
+    raiseLater: (need, limit) => `Braucht ${need} %, die Grenze ist ${limit} %. Sie wird 36 h vor einer Abfahrt automatisch angehoben.`,
+    raisedTitle: "Ladegrenze angehoben", automatically: "automatisch",
+    raisedFor: (trips) => `Für: ${trips}`,
+    limitLine: (name, set, previous) => `${name}: ${set} %, zur Abfahrt zurück auf ${previous} %`,
+    settingBack: (name, value) => `${name} wird auf ${value} % zurückgesetzt …`,
+    byHand: (name) => `${name} wurde von Hand geändert und bleibt so.`,
+    setBack: "Jetzt zurücksetzen",
+    problem: {
+      unavailable: (n) => `${n} ist gerade nicht verfügbar. Sobald das wieder so ist, geht es weiter.`,
+      raise: (n, v) => `${n} ließ sich nicht auf ${v} % setzen. Neuer Versuch folgt.`,
+      raiseGivenUp: (n, v) => `${n} ließ sich nicht auf ${v} % setzen. „Grenze anheben“ versucht es erneut, oder setze sie von Hand.`,
+      restore: (n, v) => `${n} ließ sich nicht auf ${v} % zurücksetzen. Neuer Versuch alle 5 Minuten.`,
+    },
     defaultLevel: "Standard",
     back: "zurück", returnUnknown: "Rückkehr offen",
     changed: "geändert", cancelled: "abgesagt", departed: "abgefahren",
@@ -100,7 +134,7 @@ const TEXT = {
       return_before_departure: "Die Rückkehr muss nach der Abfahrt liegen.", trip_too_long: "Die Rückkehr muss innerhalb von 60 Tagen liegen.",
       invalid_level: "Der Ladestand muss zwischen 1 und 100 % liegen.", invalid_days: "Bitte mindestens einen Wochentag wählen.",
       until_before_start: "Der letzte Tag liegt vor dem ersten.", no_occurrence: "Kein Tag im Zeitraum passt zu den gewählten Wochentagen.",
-      start_before_split: "Der erste Tag darf nicht vor der gewählten Fahrt liegen.", not_found: "Diese Fahrt gibt es nicht mehr.",
+      cannot_raise: "Für diese Fahrt lässt sich die Grenze nicht anheben.", start_before_split: "Der erste Tag darf nicht vor der gewählten Fahrt liegen.", not_found: "Diese Fahrt gibt es nicht mehr.",
       unauthorized: "Du darfst Fahrten nicht ändern.", past: "Diese Abfahrt liegt in der Vergangenheit.", invalid_range: "Bitte den Zeitraum prüfen.",
     },
     failed: (m) => `Nicht gespeichert: ${m}`,
@@ -134,11 +168,15 @@ const STYLE = `
   .warn { border-left: 4px solid var(--warning-color, #ffa600); padding: 4px 8px; margin-top: 6px; font-size: .95em;
     background: color-mix(in srgb, var(--warning-color, #ffa600) 12%, transparent); border-radius: 4px; }
   .bad { border-left-color: var(--error-color, #db4437); background: color-mix(in srgb, var(--error-color, #db4437) 12%, transparent); margin-bottom: 12px; }
+  .trip > .warn, .trip > .note { flex: 1 0 100%; }
+  .warn button { display: block; margin-top: 6px; }
+  .raised { border-radius: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--primary-color); }
+  .raised button { margin-top: 8px; }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
   .custom { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: end; }
   .custom label { flex: 1 1 130px; margin: 0; }
   .day { margin-top: 14px; padding-bottom: 4px; font-weight: 500; color: var(--secondary-text-color); border-bottom: 1px solid var(--divider-color, #ccc); }
-  .trip { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--divider-color, #eee); }
+  .trip { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 10px 0; border-bottom: 1px solid var(--divider-color, #eee); }
   .trip .time { flex: 0 0 auto; min-width: 3.6em; font-size: 1.15em; font-weight: 500; }
   .trip .body { flex: 1; min-width: 0; }
   .trip .name { font-weight: 500; overflow-wrap: anywhere; }
@@ -314,18 +352,22 @@ class TripPlannerCard extends HTMLElement {
       <ha-card>
         <div class="head"><h2></h2><button class="main" data-act="add"></button></div>
         <div class="eos" aria-live="polite"></div>
+        <div class="limits" aria-live="polite"></div>
         <div class="filters" role="group"></div>
         <div class="custom"></div>
         <div class="list"></div>
       </ha-card>
       <dialog></dialog>`;
     const find = (selector) => this.shadowRoot.querySelector(selector);
-    this._el = { title: find("h2"), add: find('[data-act="add"]'), eos: find(".eos"), filters: find(".filters"),
+    this._el = { title: find("h2"), add: find('[data-act="add"]'), eos: find(".eos"), limits: find(".limits"), filters: find(".filters"),
       custom: find(".custom"), list: find(".list"), dialog: find("dialog") };
     this._el.title.textContent = this._config.title || this._t.title;
     this._el.add.textContent = `+ ${this._t.add}`;
     this._el.add.addEventListener("click", () => this._openForm("new"));
     this._el.list.addEventListener("click", (ev) => this._onListClick(ev));
+    this._el.limits.addEventListener("click", (ev) => {
+      if (ev.target.closest("button")) this._change(ev.target, { type: "trip_planner/set_back" });
+    });
     this._renderEos();
     this._renderFilters();
   }
@@ -444,6 +486,7 @@ class TripPlannerCard extends HTMLElement {
     }
     if (request !== this._request) return; // a newer request is on its way
     this._data = data;
+    this._renderLimits();
     this._renderList(error);
   }
 
@@ -471,6 +514,51 @@ class TripPlannerCard extends HTMLElement {
     this._el.list.innerHTML = html;
   }
 
+  /** What is raised now, for which trips, and every failure (also with the warning turned off). */
+  _renderLimits() {
+    const t = this._t;
+    const raised = this._data?.raised;
+    if (!raised) {
+      this._el.limits.innerHTML = "";
+      return;
+    }
+    let html = "";
+    if (raised.trips.length) {
+      const trips = raised.trips
+        .map((trip) => `${trip.name}, ${this._date(trip.departure)}, ${this._time(trip.departure)}${trip.source === "automatic" ? ` (${t.automatically})` : ""}`)
+        .join("; ");
+      const lines = raised.limits.map((l) => t.limitLine(l.name, round(l.set), round(l.previous))).concat(raised.by_hand.map(t.byHand));
+      html += `<div class="raised"><strong>${raised.limits.every((l) => l.value === l.set) ? t.raisedTitle : t.raising}</strong><div class="note">${escapeHtml(t.raisedFor(trips))}</div>
+        ${lines.map((line) => `<div class="note">${escapeHtml(line)}</div>`).join("")}
+        ${this._data.can_edit ? `<button>${t.setBack}</button>` : ""}</div>`;
+    }
+    if (!raised.trips.length && !raised.problems.length) {
+      const waiting = raised.limits.filter((l) => l.value !== l.set);
+      html = waiting.map((l) => `<div class="raised">${escapeHtml(t.settingBack(l.name, round(l.set)))}</div>`).join("");
+    }
+    for (const p of raised.problems) {
+      const text = p.kind === "unavailable" ? t.problem.unavailable(p.name)
+        : t.problem[p.restoring ? "restore" : p.given_up ? "raiseGivenUp" : "raise"](p.name, round(p.set));
+      html += `<div class="warn bad">⚠ ${escapeHtml(text)}${p.detail ? `<div class="hint" style="margin:4px 0 0">${escapeHtml(p.detail)}</div>` : ""}</div>`;
+    }
+    this._el.limits.innerHTML = html;
+  }
+
+  /** The limit line of one trip, by `limit_state` from the integration. */
+  _limitHtml(occ, index) {
+    const t = this._t;
+    const need = round(occ.effective_level);
+    const limit = occ.limit && round(occ.limit.level);
+    const line = (text) => `<div class="note sub">${escapeHtml(text)}</div>`;
+    if (occ.limit_state === "raising") return line(t.raising);
+    if (occ.limit_state === "automatic") return line(t.raiseLater(need, limit));
+    if (occ.limit_state !== "over") return "";
+    if (!this._data.warn) return line(t.neutralLimit(need, limit));
+    const only = occ.can_raise && occ.reachable < occ.effective_level ? ` ${t.raiseOnly(round(occ.reachable))}` : "";
+    const button = occ.can_raise && this._data.can_edit ? `<button data-act="raise" data-i="${index}">${t.raise}</button>` : "";
+    return `<div class="warn">⚠ ${escapeHtml(t.overLimit(need, limit, occ.limit.name) + only)}${button}</div>`;
+  }
+
   _row(occ, index, now) {
     const t = this._t;
     const data = this._data;
@@ -489,8 +577,8 @@ class TripPlannerCard extends HTMLElement {
       back = `${t.back} ${sameDay ? "" : `${this._date(occ.return)}, `}${this._time(occ.return)}`;
     }
     const level = `${round(occ.effective_level)} %${occ.level === null ? ` (${t.defaultLevel})` : ""}`;
-    const warn = occ.over_limit && !occ.cancelled && !past
-      ? `<div class="warn">⚠ ${escapeHtml(t.overLimit(round(occ.effective_level), round(data.limit.level), data.limit.name))}</div>` : "";
+    const warn = occ.cancelled || past ? "" : this._limitHtml(occ, index);
+    if (occ.limit_state === "raised") chips.push(`<span class="chip">${t.raisedTo(round(occ.limit.level))}</span>`);
     const icon = (act, name, label) =>
       `<button class="icon" data-act="${act}" data-i="${index}" title="${label}" aria-label="${label}: ${escapeHtml(occ.name)}, ${this._date(occ.departure)}"><ha-icon icon="${name}"></ha-icon></button>`;
     const acts = !data.can_edit ? "" : occ.cancelled
@@ -499,23 +587,26 @@ class TripPlannerCard extends HTMLElement {
     return `<div class="trip ${occ.cancelled ? "off" : past ? "past" : ""}">
       <div class="time">${this._time(occ.departure)}</div>
       <div class="body"><div class="name">${escapeHtml(occ.name)}</div>
-        <div class="sub">🔋 ${level} · ${escapeHtml(back)}</div>${chips.join("")}${warn}</div>
-      <div class="acts">${acts}</div></div>`;
+        <div class="sub">🔋 ${level} · ${escapeHtml(back)}</div>${chips.join("")}</div>
+      <div class="acts">${acts}</div>${warn}</div>`;
   }
 
   _onListClick(ev) {
     const button = ev.target.closest("button[data-act]");
     const occ = button && this._data.occurrences[button.dataset.i];
     if (!occ) return;
-    if (button.dataset.act === "restore") this._restore(occ);
+    if (button.dataset.act === "restore") this._change(button, { type: "trip_planner/restore", uid: occ.uid, day: occ.day });
+    else if (button.dataset.act === "raise") this._change(button, { type: "trip_planner/raise_limit", uid: occ.uid, day: occ.day });
     else if (button.dataset.act === "cancel") this._openCancel(occ);
     else if (occ.recurring) this._openScope(occ);
     else this._openForm("single", occ);
   }
 
-  async _restore(occ) {
+  /** A change without a dialog. */
+  async _change(button, message) {
+    button.disabled = true;
     try {
-      await this._hass.callWS({ type: "trip_planner/restore", uid: occ.uid, day: occ.day });
+      await this._hass.callWS(message);
     } catch (err) {
       this._message(this._errorText(err));
     }
@@ -646,7 +737,7 @@ class TripPlannerCard extends HTMLElement {
       }
       const need = field("level").value === "" ? data.default_level : Number(field("level").value);
       const box = form.querySelector("[data-limit]");
-      box.hidden = !(data.limit && need > data.limit.level);
+      box.hidden = !(data.warn && !data.auto_raise && data.limit && need > data.limit.level);
       if (!box.hidden) box.textContent = `⚠ ${t.overLimit(round(need), round(data.limit.level), data.limit.name)}`;
     };
     field("date").addEventListener("change", () => {
