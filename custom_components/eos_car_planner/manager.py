@@ -150,12 +150,13 @@ class TripManager:
     def refresh(self, trips_changed: bool = False) -> None:
         now = dt_util.now()
         self.plan = make_plan(
-            self.book, now, dt_util.get_default_time_zone(), self.default_level, WINDOW, MIN_HOME_TIME, LOOKAHEAD
+            self.book, now, dt_util.get_default_time_zone(), self.default_level, WINDOW, MIN_HOME_TIME, LOOKAHEAD,
+            self.limits.base_limit(),
         )
         self.async_publish(trips_changed)
         if not self._step_waiting:  # one waiting step is enough: it looks at the newest state
             self._step_waiting = True
-            self.entry.async_create_background_task(self.hass, self._async_limits(), "trip_planner limits")
+            self.entry.async_create_background_task(self.hass, self._async_limits(), "eos_car_planner limits")
 
     async def _async_limits(self) -> None:
         self._step_waiting = False
@@ -194,4 +195,4 @@ class TripManager:
         )
 
 
-type TripPlannerConfigEntry = ConfigEntry[TripManager]
+type EosCarPlannerConfigEntry = ConfigEntry[TripManager]

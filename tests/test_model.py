@@ -5,8 +5,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.trip_planner.const import LOOKAHEAD, MIN_HOME_TIME, WINDOW
-from custom_components.trip_planner.model import (
+from custom_components.eos_car_planner.const import LOOKAHEAD, MIN_HOME_TIME, WINDOW
+from custom_components.eos_car_planner.model import (
     ALL_DAYS,
     SCOPE_ALL,
     SCOPE_FOLLOWING,

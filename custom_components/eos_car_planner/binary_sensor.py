@@ -9,11 +9,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .entity import TripEntity
-from .manager import TripManager, TripPlannerConfigEntry
+from .manager import TripManager, EosCarPlannerConfigEntry
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TripPlannerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    hass: HomeAssistant, entry: EosCarPlannerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     async_add_entities([ChargeLimitTooLow(entry.runtime_data)])
 

@@ -16,11 +16,12 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, MAX_LIST_DAYS
-from .limits import Limit
+from .limits import Limit, trip_key
 from .manager import TripManager
-from .model import SCOPE_ALL, SCOPES, Occurrence, Trip, TripError, TripInput
+from .model import SCOPE_ALL, SCOPE_ONE, SCOPES, Occurrence, Trip, TripError, TripInput
 
 CALENDAR = f"calendar.{DOMAIN}_trips"  # access follows the permissions of this entity
 
@@ -44,13 +45,14 @@ TRIP_SCHEMA = vol.Schema(
         vol.Optional("level", default=None): vol.Any(None, vol.Coerce(float)),
         vol.Optional("days", default=list): [vol.Coerce(int)],
         vol.Optional("until", default=None): vol.Any(None, cv.date),
+        vol.Optional("raise_limit", default=False): bool,
     }
 )
 DAY = vol.Any(None, cv.date)
 
 
 def async_register_commands(hass: HomeAssistant) -> None:
-    for command in (ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore, ws_raise_limit, ws_set_back):
+    for command in (ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore, ws_retry, ws_set_back):
         websocket_api.async_register_command(hass, command)
 
 
@@ -60,7 +62,14 @@ def _manager(hass: HomeAssistant, connection: ActiveConnection, policy: str) -> 
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
             return entry.runtime_data
-    raise HomeAssistantError("The trip planner is not running")
+    raise HomeAssistantError("The car planner is not running")
+
+
+def _check_limits(manager: TripManager, connection: ActiveConnection) -> None:
+    """Changing the limits needs control of the limit entities too."""
+    for entity_id in manager.limit_entities:
+        if not connection.user.permissions.check_entity(entity_id, POLICY_CONTROL):
+            raise Unauthorized(entity_id=entity_id)
 
 
 def _edits(apply: Callable[[TripManager, dict[str, Any]], None]) -> Callable[..., Any]:
@@ -69,6 +78,8 @@ def _edits(apply: Callable[[TripManager, dict[str, Any]], None]) -> Callable[...
     @wraps(apply)
     async def handler(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
         manager = _manager(hass, connection, POLICY_CONTROL)
+        if msg.get("trip", {}).get("raise_limit"):
+            _check_limits(manager, connection)
         try:
             apply(manager, msg)
         except TripError as err:
@@ -95,12 +106,18 @@ def _occurrence(manager: TripManager, occ: Occurrence) -> dict[str, Any]:
         "effective_level": manager.level(occ),
         "limit_state": manager.limits.trip_state(occ),
         "limit": _limit(manager.limits.limit_for(occ)),
-        "reachable": manager.limits.reachable(occ),  # after raising
-        "can_raise": manager.limits.can_raise(occ),
+        "raise_limit": manager.limits.chosen(occ),
+        "raise_at": _raise_at(manager, occ),
         "recurring": occ.recurring,
         "changed": occ.changed,
         "cancelled": occ.cancelled,
     }
+
+
+def _raise_at(manager: TripManager, occ: Occurrence) -> str | None:
+    if manager.limits.trip_state(occ) != "planned":
+        return None
+    return _stamp(dt_util.as_local(manager.limits.raise_time(occ)).replace(tzinfo=None))
 
 
 def _limit(limit: Limit | None) -> dict[str, Any] | None:
@@ -116,6 +133,7 @@ def _trip(trip: Trip) -> dict[str, Any]:
         "level": trip.level,
         "days": list(trip.days),
         "until": trip.until.isoformat() if trip.until else None,
+        "raise_limit": trip.raise_limit,
     }
 
 
@@ -146,6 +164,7 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
             "trips": {uid: _trip(manager.book.trips[uid]) for uid in {occ.uid for occ in found}},
             "default_level": manager.default_level,
             "limit": _limit(manager.limits.normal),
+            "highest_limit": manager.limits.highest,
             "warn": manager.warn,
             "auto_raise": manager.auto_raise,
             "raised": manager.limits.describe(),
@@ -188,11 +207,14 @@ def ws_save(manager: TripManager, msg: dict[str, Any]) -> None:
         level=trip["level"],
         days=tuple(trip["days"]),
         until=trip["until"],
+        raise_limit=trip["raise_limit"],
     )
     if "uid" in msg:
         new_uid = manager.book.edit(msg["uid"], data, msg["scope"], msg["day"])
         if new_uid != msg["uid"]:
             manager.limits.moved(msg["uid"], new_uid, msg["day"])
+        if data.raise_limit and (not data.days or msg["scope"] == SCOPE_ONE):
+            manager.limits.choose(trip_key(manager.book.find(new_uid, msg["day"])))
     else:
         manager.book.add(data)
 
@@ -222,31 +244,13 @@ def ws_restore(manager: TripManager, msg: dict[str, Any]) -> None:
     manager.book.restore(msg["uid"], msg["day"])
 
 
-def _limit_manager(hass: HomeAssistant, connection: ActiveConnection) -> TripManager:
-    """Changing the limits needs control of the limit entities too."""
-    manager = _manager(hass, connection, POLICY_CONTROL)
-    for entity_id in manager.limit_entities:
-        if not connection.user.permissions.check_entity(entity_id, POLICY_CONTROL):
-            raise Unauthorized(entity_id=entity_id)
-    return manager
-
-
-@websocket_api.websocket_command(
-    {
-        vol.Required("type"): f"{DOMAIN}/raise_limit",
-        vol.Required("uid"): str,
-        vol.Optional("day", default=None): DAY,
-    }
-)
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/retry"})
 @websocket_api.async_response
-async def ws_raise_limit(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Raise the limits for one trip."""
-    manager = _limit_manager(hass, connection)
-    try:
-        await manager.limits.async_raise(msg["uid"], msg["day"])
-    except TripError as err:
-        connection.send_error(msg["id"], err.key, str(err))
-        return
+async def ws_retry(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """Try to raise the limits again."""
+    manager = _manager(hass, connection, POLICY_CONTROL)
+    _check_limits(manager, connection)
+    await manager.limits.async_retry()
     connection.send_result(msg["id"])
 
 
@@ -254,5 +258,7 @@ async def ws_raise_limit(hass: HomeAssistant, connection: ActiveConnection, msg:
 @websocket_api.async_response
 async def ws_set_back(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """Set the limits back now."""
-    await _limit_manager(hass, connection).limits.async_set_back()
+    manager = _manager(hass, connection, POLICY_CONTROL)
+    _check_limits(manager, connection)
+    await manager.limits.async_set_back()
     connection.send_result(msg["id"])

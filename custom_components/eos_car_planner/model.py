@@ -19,7 +19,7 @@ ALL_DAYS = (0, 1, 2, 3, 4, 5, 6)
 RRULE_DAYS = ("MO", "TU", "WE", "TH", "FR", "SA", "SU")
 
 # Fields one occurrence can change. A missing key means "as in the series".
-OVERRIDE_FIELDS = ("name", "departure", "return", "level")
+OVERRIDE_FIELDS = ("name", "departure", "return", "level", "raise_limit")
 
 # A trip away from home is assumed to last no longer than this.
 MAX_TRIP = timedelta(days=60)
@@ -60,6 +60,7 @@ class TripInput:
     level: float | None = None  # None = the default level
     days: tuple[int, ...] = ()  # weekdays (0 = Monday); empty = a single trip
     until: date | None = None  # last day, inclusive
+    raise_limit: bool = False  # raise the charge limit for it, if it needs more
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -94,6 +95,7 @@ class Trip:
     level: float | None = None
     days: tuple[int, ...] = ()
     until: date | None = None
+    raise_limit: bool = False
     # day -> {"cancelled": True} and/or changed OVERRIDE_FIELDS
     exceptions: dict[date, dict[str, Any]] = field(default_factory=dict)
 
@@ -107,6 +109,7 @@ class Trip:
             level=data.level,
             days=tuple(sorted(data.days)),
             until=data.until,
+            raise_limit=data.raise_limit,
         )
         if trip.first_day is None:
             raise TripError("no_occurrence", "No day between the first and the last day matches")
@@ -159,6 +162,7 @@ class Trip:
             departure=departure,
             return_=return_,
             level=change.get("level", base.level),
+            raise_limit=change.get("raise_limit", base.raise_limit),
             cancelled=change.get("cancelled", False),
             changed=any(key in change for key in OVERRIDE_FIELDS),
         )
@@ -172,6 +176,7 @@ class Trip:
             departure=departure,
             return_=departure + self.duration if self.duration else None,
             level=self.level,
+            raise_limit=self.raise_limit,
             recurring=self.recurring,
         )
 
@@ -215,6 +220,7 @@ class Trip:
             "level": self.level,
             "days": list(self.days),
             "until": self.until.isoformat() if self.until else None,
+            "raise_limit": self.raise_limit,
             "exceptions": {
                 day.isoformat(): {k: _dump(v) for k, v in change.items()}
                 for day, change in sorted(self.exceptions.items())
@@ -238,6 +244,7 @@ class Trip:
             level=data["level"],
             days=tuple(data["days"]),
             until=date.fromisoformat(data["until"]) if data["until"] else None,
+            raise_limit=data.get("raise_limit", False),  # not stored before 0.3.0
             exceptions=exceptions,
         )
 
@@ -259,6 +266,7 @@ class Occurrence:
     recurring: bool
     cancelled: bool = False
     changed: bool = False
+    raise_limit: bool = False
 
 
 class TripBook:
@@ -326,8 +334,14 @@ class TripBook:
         if data.days or data.until:
             raise TripError("invalid_days", "One occurrence cannot repeat")
         base = trip.base_occurrence(day)
-        new = {"name": data.name.strip(), "departure": data.departure, "return": data.return_, "level": data.level}
-        old = {"name": base.name, "departure": base.departure, "return": base.return_, "level": base.level}
+        new = {
+            "name": data.name.strip(), "departure": data.departure, "return": data.return_, "level": data.level,
+            "raise_limit": data.raise_limit,
+        }
+        old = {
+            "name": base.name, "departure": base.departure, "return": base.return_, "level": base.level,
+            "raise_limit": base.raise_limit,
+        }
         change = {key: new[key] for key in OVERRIDE_FIELDS if new[key] != old[key]}
         if change:
             trip.exceptions[day] = change
@@ -383,6 +397,36 @@ class Plan:
     under_way: Occurrence | None = None  # departed, expected return still ahead
 
 
+def raise_time(book: TripBook, occ: Occurrence, tz: tzinfo, window: timedelta, min_home_time: timedelta) -> datetime:
+    """When the charge limit goes up for this trip: `window` before it, but not before the trip ahead of it has left.
+
+    So an easier trip before it is charged as if this one did not exist. The exception: when the car is home for
+    less than `min_home_time` between the two, the charge has to be there before the earlier trip.
+    """
+    start = to_instant(occ.departure, tz)
+    seen = {(occ.uid, occ.day)}
+    while True:
+        before = None
+        for span in (window + timedelta(hours=2), MAX_TRIP):  # the first one is nearly always enough
+            end = start.astimezone(tz).replace(tzinfo=None)
+            found = [
+                o
+                for o in book.occurrences(end - span, end + timedelta(hours=2))
+                if (o.uid, o.day) not in seen and to_instant(o.departure, tz) <= start
+            ]
+            if found:
+                before = max(found, key=lambda o: to_instant(o.departure, tz))
+                break
+        if before is None:
+            return start - window
+        left = to_instant(before.departure, tz)
+        home = to_instant(before.return_, tz) if before.return_ else left
+        if start - home >= min_home_time:
+            return max(left, start - window)
+        seen.add((before.uid, before.day))
+        start = left
+
+
 def make_plan(
     book: TripBook,
     now: datetime,
@@ -391,6 +435,7 @@ def make_plan(
     window: timedelta,
     min_home_time: timedelta,
     lookahead: timedelta,
+    limit: float | None = None,
 ) -> Plan:
     """Next departure and the charge level needed for it.
 
@@ -399,7 +444,8 @@ def make_plan(
     - every other trip departing within `window` from now,
     - every trip departing before the car has been home for `min_home_time` after the last of those (only if
       that one's return is known).
-    So a demanding trip tomorrow is already charged for before an easy trip today.
+    So a demanding trip tomorrow is already charged for before an easy trip today, but only up to `limit`, the
+    charge limit without a raise: above it, a trip counts from its `raise_time()` on.
     """
     now = now.astimezone(UTC)
     local_now = now.astimezone(tz).replace(tzinfo=None)
@@ -431,7 +477,10 @@ def make_plan(
             considered += departing(after, home_long_enough - timedelta(minutes=1))
 
     def level(occ: Occurrence) -> float:
-        return default_level if occ.level is None else occ.level
+        wanted = default_level if occ.level is None else occ.level
+        if limit is None or wanted <= limit or occ is considered[0]:
+            return wanted
+        return wanted if raise_time(book, occ, tz, window, min_home_time) <= now else limit
 
     decisive = max(considered, key=level)  # the earliest one when equal
     return Plan(considered[0], level(decisive), decisive, tuple(considered), under_way)

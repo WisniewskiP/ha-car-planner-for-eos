@@ -27,7 +27,7 @@ class TripEntity(Entity):
         self.entity_id = f"{domain}.{DOMAIN}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, manager.entry.entry_id)},
-            name="Trip planner",
+            name="EOS Car Planner",
             entry_type=DeviceEntryType.SERVICE,
         )
 

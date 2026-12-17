@@ -1,4 +1,4 @@
-# Trip Planner for Home Assistant and EOS
+# EOS Car Planner for Home Assistant
 
 > **Created by AI:** this integration, including its code, tests and documentation, was written by an AI (Claude, by Anthropic) under human direction. Please check it yourself before you rely on it for a car you need in the morning.
 
@@ -6,7 +6,7 @@
 
 Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far. If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
 
-> Status: version 0.2.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. Changing a real car's charge limit has not been tested.
+> Status: version 0.3.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. Changing a real car's charge limit has not been tested.
 
 ## What you can do
 
@@ -16,7 +16,7 @@ Plan car trips on a dashboard: single ones and repeating ones. The trips tell [A
 | Edit | ✔ | ✔ | ✔ | ✔ marked "changed" |
 | Cancel | ✔ removed | ✔ removed | ✔ | ✔ stays in the list as "cancelled", can be restored |
 
-- **Trip:** name, departure, expected return (optional), charge level at departure (empty = default).
+- **Trip:** name, departure, expected return (optional), charge level at departure (empty = default), and, if it needs more than the charge limit, whether to raise the limit for it.
 - **List:** next 7 days, next 30 days, or your own number of days or date range. The browser remembers the filter.
 - **EOS box:** what EOS is aiming for now: charge level, departure, and which trip it comes from.
 - **Languages:** German and English, following the user's profile.
@@ -26,9 +26,9 @@ After "this and all following", the series is two series: the part before and th
 
 ## Set-up
 
-1. Copy `custom_components/trip_planner` to `/config/custom_components/` and restart.
-2. Settings → Devices & services → Add integration → **Trip Planner**.
-3. Add the card **Trip planner** to a dashboard (`type: custom:trip-planner-card`). The integration loads it by itself; no resource is needed. `dashboard/car-trips.json` is a ready-made dashboard.
+1. Copy `custom_components/eos_car_planner` to `/config/custom_components/` and restart.
+2. Settings → Devices & services → Add integration → **EOS Car Planner**.
+3. Add the card **EOS Car Planner** to a dashboard (`type: custom:eos-car-planner-card`). The integration loads it by itself; no resource is needed. `dashboard/car-trips.json` is a ready-made dashboard.
 
 The set-up and *Configure* (later) show the same settings. Changing them keeps the trips.
 
@@ -37,27 +37,26 @@ The set-up and *Configure* (later) show the same settings. Changing them keeps t
 | Setting | Default | Meaning |
 |---|---|---|
 | Default charge level | – | Entity (number or sensor, in %) used for trips without their own charge level. Empty: 80 %. |
-| Car's charge limit | – | The number entity that sets how far the car charges, from your car's integration. Needed for the button "Raise limit" and for raising automatically. **Empty: the planner never changes anything.** |
+| Car's charge limit | – | The number entity that sets how far the car charges, from your car's integration. Needed to raise the limit for a trip. **Empty: the planner never changes anything.** |
 | Planner's maximum charge level | – | The number entity with the highest level your energy planner (EOS) uses for the car, if there is one. The lower of the two limits counts, so both are raised and set back together. |
-| Show a warning when a trip needs more than the limit | on | Off: the list only says neutrally what is needed and what is reachable, without the button. **Off, and not raising automatically, means such a trip starts with too little charge and nobody warns you.** Failures are always shown. |
-| Raise the limit automatically | off | Raises the limits by itself, see below. Needs the car's charge limit. |
+| Show a warning when a trip needs more than the limit | on | Off: the list only says neutrally what is needed and what the limit is. The checkbox in the trip is there either way. **Off, and not raising automatically, means such a trip starts with too little charge and nobody warns you.** Failures are always shown. |
+| Raise the limit automatically | off | For every trip that needs more, without ticking it in the trip. Needs the car's charge limit. |
 
 Card options (all optional): `title`, `departure_entity`, `level_entity` (what EOS reads), `soc_entity` (the car's charge level now).
 
 ## Raising the charge limit
 
-A trip needs more than the limit: the card shows a warning with the button **Raise limit**. Nothing else changes the limits, unless you turned on "Raise the limit automatically".
+If a trip needs more than the limit, its dialog shows the checkbox **Raise the charge limit for this trip**. It works for a single trip, one trip of a series, or the whole series. With the option "Raise the limit automatically", every such trip counts as ticked. Nothing else changes the limits.
 
-| | Button | Automatic |
-|---|---|---|
-| Raised | at once, also days ahead | when the next departure is within 36 h, for every trip that counts for it (see "Two trips close together") |
-| Not raised | | again for a trip after "Set back now", or after you changed the limit by hand |
-
+- **When:** 36 h before departure, but **not before the trip ahead of it has left**. The list shows the time.
+  - Example: 80 % every Monday, 90 % this Tuesday, both at 07:00. The limit goes up on Monday at 07:00 and back on Tuesday at 07:00. Monday's trip is charged as if Tuesday's did not exist, so you can plan Tuesday at the weekend.
+  - Exception: if the car is home for less than 8 hours between the two trips, there is no time to charge in between. The limit then goes up before the earlier trip. Without a known return, the time between the two departures counts.
+- **Not again:** after "Set back now", or after you changed the limit by hand, the box is unticked for that trip. Tick it again if you want.
 - **How far:** to what the trip needs, rounded up to the next value the entity accepts. If its maximum is lower than that, it is raised to the maximum and the card says so. Only limits that are too low are changed.
 - **Several trips:** the highest need counts. When that trip has left, the limit goes down to what the next raised trip needs, and finally to the value it had before all of them.
 - **Set back:**
   - at the **planned departure**;
-  - when the trip is cancelled, needs less, or moves to more than 36 h ahead;
+  - when the trip is cancelled, needs less, moves to a later day, or the box is unticked; also when a new trip is planned before it;
   - with **Set back now**;
   - when the option or the car's limit is removed from the settings, or the integration is deleted.
 - **Why the planned time, and not "the car has left":** a short errand before the trip looks the same and would set the limit back too early. If you leave late, the car keeps what it has. EOS has also finished charging for this trip by then. To keep charging for a later start, move the trip.
@@ -66,7 +65,7 @@ A trip needs more than the limit: the card shows a warning with the button **Rai
   - Exception: setting the *old* value outside Home Assistant within 15 minutes after raising looks like a car that did not take the value, so it is tried again, up to three times in all. Use "Set back now" instead.
 - **Checked:** the value is read back. Cars often show the new value at once and correct it later, so it counts as taken only after 15 minutes.
 - **Failures** are shown in the card, and after 10 minutes also under Settings → Repairs:
-  - raising: three attempts, 5 minutes apart, then press the button again;
+  - raising: three attempts, 5 minutes apart, then the button **Try again**;
   - setting back: every 5 minutes until it works;
   - entity unavailable: continues as soon as it is back.
 - **Restart:** the previous values are saved before anything is written. After a restart the planner continues, also if the departure passed in the meantime.
@@ -76,16 +75,16 @@ A trip needs more than the limit: the card shows a warning with the button **Rai
 
 | Entity | Value |
 |---|---|
-| `sensor.trip_planner_next_departure` | Next departure; `unknown` = no trip. Attribute `status`: `ok` or `trips_lost`. |
-| `sensor.trip_planner_needed_charge_level` | Level to reach by then (see below), with the trip that decides it. |
-| `sensor.trip_planner_expected_return` | Return of the trip under way, otherwise of the next one. |
-| `binary_sensor.trip_planner_charge_limit_too_low` | On when a trip of the next 14 days needs more than the limit and nothing raises it. Always off when the warning is turned off. |
-| `calendar.trip_planner_trips` | All trips. |
+| `sensor.eos_car_planner_next_departure` | Next departure; `unknown` = no trip. Attribute `status`: `ok` or `trips_lost`. |
+| `sensor.eos_car_planner_needed_charge_level` | Level to reach by then (see below), with the trip that decides it. |
+| `sensor.eos_car_planner_expected_return` | Return of the trip under way, otherwise of the next one. |
+| `binary_sensor.eos_car_planner_charge_limit_too_low` | On when a trip of the next 14 days needs more than the limit and nothing raises it. Always off when the warning is turned off. |
+| `calendar.eos_car_planner_trips` | All trips. |
 
 ## How it feeds EOS
 
 ```
-trips → sensor.trip_planner_* → eos/eos_to_eos.yaml → sensor.car_for_eos_* → EOS (configuration unchanged)
+trips → sensor.eos_car_planner_* → eos/eos_to_eos.yaml → sensor.car_for_eos_* → EOS (configuration unchanged)
 ```
 
 `eos/eos_to_eos.yaml` replaces the package file of the same name. The entity names and formats EOS reads stay the same.
@@ -98,19 +97,21 @@ trips → sensor.trip_planner_* → eos/eos_to_eos.yaml → sensor.car_for_eos_*
 
 Example: 40 % for a trip today and 80 % for one tomorrow means 80 % before today's trip. This can use a little more grid power than needed, but the demanding trip is not missed.
 
+A later trip counts only up to the normal charge limit until the limit is raised for it. So 90 % on Tuesday does not change Monday's 80 %.
+
 **Other rules**
 
 - More than 36 h before the next trip, EOS only keeps the minimum level (`input_number.car_for_eos_min_soc`), as before. A trip never lowers that minimum.
 - The level is capped at the car's limit and `car_for_eos_max_soc`, as before. If a trip needs more, see [Raising the charge limit](#raising-the-charge-limit).
 - While the car is away, EOS may plan charging from the expected return of the trip under way. Without one: from `input_datetime.car_for_eos_expected_arrival`, as before.
 
-**Fallback.** When the planner is missing, stopped, or has lost its file, EOS gets a departure **every day** at `input_datetime.car_for_eos_departure_time` (or the one-off date, if that is earlier), with the default level. That charges too often rather than too little. `binary_sensor.car_for_eos_trip_planner_ok` is then off, and a notification appears after 10 minutes. "No trips planned" is not a fault: EOS then keeps the minimum level.
+**Fallback.** When the planner is missing, stopped, or has lost its file, EOS gets a departure **every day** at `input_datetime.car_for_eos_departure_time` (or the one-off date, if that is earlier), with the default level. That charges too often rather than too little. `binary_sensor.car_for_eos_car_planner_ok` is then off, and a notification appears after 10 minutes. "No trips planned" is not a fault: EOS then keeps the minimum level.
 
 ## Good to know
 
 - Deleting the integration keeps the trips; they are back when you add it again.
 - Times are wall-clock times of the house: a 07:00 trip stays at 07:00 when the clocks change.
-- The trips are in `/config/.storage/trip_planner.trips`, saved with every change and part of Home Assistant backups.
+- The trips are in `/config/.storage/eos_car_planner.trips`, saved with every change and part of Home Assistant backups.
 - A changed occurrence keeps only what was changed; everything else still follows the series. If the series moves to another weekday, changes and cancellations of the old days are dropped.
 
 ## Limits
@@ -119,6 +120,17 @@ Example: 40 % for a trip today and 80 % for one tomorrow means 80 % before today
 - A distance is not converted to a charge level.
 - If the car leaves late, EOS already plans for the following trip from the planned departure time on.
 - The planner does not check whether the car is plugged in.
+
+## Similar projects
+
+As of December 2026, from their descriptions only; none of them was installed or tested.
+
+| Project | Licence | What it does | Main difference |
+|---|---|---|---|
+| [HA_EOS_Akkodoktor_Energiezentrale](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale) | Apache-2.0 | Full front end for Akkudoktor EOS, with one-off and repeating charging goals per car | Covers much more than the car. Its README mentions neither exceptions for single dates nor raising the car's charge limit. |
+| [Home-Assistant-EV-Scheduler](https://github.com/BarBaar44/Home-Assistant-EV-Scheduler) | MIT | Trips from a card or by inviting the car to a meeting; raises the car's limit for a trip and restores it | For evcc or a plan sensor, not for EOS. Needs a mailbox. |
+| [charge-ahead](https://github.com/FariSoftware/charge-ahead) | MIT | Trips from any Home Assistant calendar; can write charge level and departure to other entities | Not made for EOS. |
+| [ha-ev-trip-planner](https://github.com/informatico-madrid/ha-ev-trip-planner) | MIT | One-off and repeating trips | For EMHASS, not for EOS. |
 
 ## Why not Home Assistant's Local Calendar
 
@@ -129,11 +141,11 @@ Its library (`ical` 14.3.1) was tried first. "Cancel this and following" leaves 
 Home Assistant does not run on Windows, so the tests run in a Linux container (Git Bash):
 
 ```
-docker build -f Dockerfile.test -t trip-planner-test .
+docker build -f Dockerfile.test -t eos-car-planner-test .
 sh run-tests.sh
 ```
 
-102 tests:
+107 tests:
 - `tests/test_model.py`: repeats, changed and cancelled occurrences, clock changes, choice of the next departure;
 - `tests/test_integration.py`: set-up, card commands, permissions, entities, calendar, restart, lost file;
 - `tests/test_limits.py`: raising and setting back with a simulated car: failures, changes by hand, restart, all combinations of the two options;

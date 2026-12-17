@@ -12,12 +12,12 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .entity import TripEntity
-from .manager import TripManager, TripPlannerConfigEntry
+from .manager import TripManager, EosCarPlannerConfigEntry
 from .model import to_instant
 
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: TripPlannerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+    hass: HomeAssistant, entry: EosCarPlannerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     manager = entry.runtime_data
     async_add_entities([NextDeparture(manager), NeededLevel(manager), ExpectedReturn(manager)])

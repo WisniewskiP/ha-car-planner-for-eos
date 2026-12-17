@@ -1,8 +1,8 @@
 """Raises the charge limits for a trip and sets them back afterwards.
 
 This is the only part of the planner that changes other entities: the car's charge limit and, if configured, the
-planner's own maximum. It does so only for trips the user pressed "Raise limit" for, or with the option "Raise
-the limit automatically".
+planner's own maximum. It does so only for trips with "Raise the charge limit for this trip" ticked, or for all
+trips with the option "Raise the limit automatically". When: see `raise_time()` in model.py.
 
 It works like a thermostat, not like a script: `_step()` compares what should be with what is, and does the next
 thing. It runs every minute and after every change, so it simply goes on after a restart or a failure.
@@ -12,7 +12,7 @@ Saved (with the trips):
 - `records`: limits we changed: entity -> {"previous", "set", "from", "written", "attempts"}. The record is
   saved before the limit is written, so the previous value cannot get lost.
 - `released`: entity -> trips for which the user changed this limit by hand. We keep off for those.
-- `dismissed`: trips that must not be raised automatically again.
+- `dismissed`: trips that must not be raised again, after "Set back now" or a change by hand.
 """
 
 from __future__ import annotations
@@ -31,15 +31,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, WINDOW
-from .model import Occurrence, TripError, to_instant
+from .const import DOMAIN, MIN_HOME_TIME, WINDOW
+from .model import MAX_TRIP, Occurrence, raise_time, to_instant
 
 if TYPE_CHECKING:
     from .manager import TripManager
 
 _LOGGER = logging.getLogger(__name__)
 
-MANUAL = "manual"
+CHOSEN = "chosen"
 AUTOMATIC = "automatic"
 
 # A car integration may show the new value at once and correct it at its next poll (Škoda: every 5 min). So a
@@ -48,7 +48,7 @@ SETTLE = timedelta(minutes=15)
 # No answer at all for this long after writing: not taken.
 READBACK = timedelta(minutes=2)
 RETRY = timedelta(minutes=5)
-# Raising stops after this many attempts (the user can press again). Setting back never gives up.
+# Raising stops after this many attempts (the user can press "Try again"). Setting back never gives up.
 MAX_RAISE_ATTEMPTS = 3
 # Another value must last this long to count as changed by hand, unless a user of Home Assistant set it.
 HAND_CHANGE = timedelta(minutes=2)
@@ -184,14 +184,14 @@ class LimitControl:
         return limit is not None and self.manager.level(occ) > limit.level
 
     def trip_state(self, occ: Occurrence) -> str | None:
-        """None, or: raised | raising | automatic (will be raised by the option) | over."""
+        """None, or: raised | raising | planned (will be raised later) | over."""
         key = trip_key(occ)
         if not self.exceeds(occ):
             return "raised" if key in self.active else None
         if self._working_on(key):
             return "raising"
         if key not in self.active and self.will_raise(occ):
-            return "automatic"
+            return "planned"
         return "over"
 
     def reachable(self, occ: Occurrence) -> float | None:
@@ -204,20 +204,14 @@ class LimitControl:
         ]
         return min(values) if values else None
 
-    def can_raise(self, occ: Occurrence) -> bool:
-        limit = self.limit_for(occ)
-        reachable = self.reachable(occ)
-        return (
-            self.exceeds(occ)
-            and bool(self.entities)
-            and reachable is not None
-            and limit is not None
-            and reachable > limit.level
-            and not self._working_on(trip_key(occ))
-        )
+    @property
+    def highest(self) -> float | None:
+        """The effective limit when everything is raised as far as possible; None if nothing can be raised."""
+        values = [max(v, self.step_up(e, 100)) for e in self.entities if (v := self.base(e)) is not None]
+        return min(values) if values else None
 
     def _working_on(self, key: str) -> bool:
-        """Is this trip's raise still being written (so pressing again makes no sense)?"""
+        """Is this trip's raise still being written ?"""
         if key not in self.active:
             return False
         return any(
@@ -232,12 +226,12 @@ class LimitControl:
         )
 
     def will_raise(self, occ: Occurrence) -> bool:
-        """Will the option raise the limit for this trip by itself?"""
+        """Is the limit to be raised for this trip, now or later?"""
         key = trip_key(occ)
         reachable = self.reachable(occ)
         base = self.base_limit()
         return (
-            self.manager.auto_raise
+            (occ.raise_limit or self.manager.auto_raise)
             and bool(self.entities)
             and key not in self.dismissed
             and base is not None
@@ -246,27 +240,36 @@ class LimitControl:
             and reachable > base
         )
 
+    def raise_time(self, occ: Occurrence) -> datetime:
+        return raise_time(self.manager.book, occ, dt_util.get_default_time_zone(), WINDOW, MIN_HOME_TIME)
+
+    def chosen(self, occ: Occurrence) -> bool:
+        """What the checkbox shows."""
+        return occ.raise_limit and trip_key(occ) not in self.dismissed
+
     # ---- what the user does ----
 
-    async def async_raise(self, uid: str, day: Any) -> None:
-        """The button."""
-        occ = self.manager.book.find(uid, day)
-        if occ is None or occ.cancelled or not self._ahead(occ, dt_util.utcnow()):
-            raise TripError("not_found", "This trip no longer exists")
-        if not self.can_raise(occ):
-            raise TripError("cannot_raise", "The limit cannot be raised for this trip")
-        key = trip_key(occ)
-        self.active[key] = {"source": MANUAL, "departure": occ.departure.isoformat()}
-        for keys in self.released.values():  # pressing the button is the newest word of the user
+    def choose(self, key: str) -> None:
+        """This trip was saved with the checkbox ticked: the newest word of the user, whatever happened before."""
+        if key in self.dismissed:
+            self.dismissed.remove(key)
+        for keys in self.released.values():
             if key in keys:
                 keys.remove(key)
+        self._retry()
+
+    def _retry(self) -> None:
         for record in self.records.values():
             if record["attempts"] >= MAX_RAISE_ATTEMPTS:
                 record.update(attempts=0, written=None)
+
+    async def async_retry(self) -> None:
+        """Try again after raising was given up."""
+        self._retry()
         await self.async_step()
 
     async def async_set_back(self) -> None:
-        """"Set back now": for all trips, and not again for them automatically."""
+        """Set back now, for all trips, and do not raise again for them."""
         self._dismiss(list(self.active))
         self.active.clear()
         for record in self.records.values():  # try at once, even in the middle of a retry pause
@@ -308,7 +311,7 @@ class LimitControl:
         return to_instant(occ.departure, dt_util.get_default_time_zone()) > now
 
     def _update_active(self, now: datetime) -> None:
-        """End what is over, and start what the option asks for."""
+        """End what is over, and start what is due."""
         manager = self.manager
         base = self.base_limit()
         for key, info in list(self.active.items()):
@@ -320,20 +323,19 @@ class LimitControl:
                 and not occ.cancelled
                 and self._ahead(occ, now)
                 and (base is None or manager.level(occ) > base)
-                and (info["source"] == MANUAL or manager.auto_raise)
+                and (occ.raise_limit or manager.auto_raise)
+                and self.raise_time(occ) <= now
             )
-            if keep and info["departure"] != occ.departure.isoformat():
+            if keep:
                 info["departure"] = occ.departure.isoformat()
-                # moved to a later time: not needed yet
-                keep = to_instant(occ.departure, dt_util.get_default_time_zone()) <= now + WINDOW
-            if not keep:
+            else:
                 del self.active[key]
-        plan = manager.plan
-        if plan.next and to_instant(plan.next.departure, dt_util.get_default_time_zone()) <= now + WINDOW:
-            for occ in plan.considered:
-                key = trip_key(occ)
-                if key not in self.active and self._ahead(occ, now) and self.will_raise(occ):
-                    self.active[key] = {"source": AUTOMATIC, "departure": occ.departure.isoformat()}
+        local_now = dt_util.as_local(now).replace(tzinfo=None)
+        for occ in manager.book.occurrences(local_now - timedelta(hours=2), local_now + WINDOW + MAX_TRIP):
+            key = trip_key(occ)
+            if key not in self.active and self._ahead(occ, now) and self.will_raise(occ) and self.raise_time(occ) <= now:
+                source = CHOSEN if occ.raise_limit else AUTOMATIC
+                self.active[key] = {"source": source, "departure": occ.departure.isoformat()}
         # forget trips that are over
         self.dismissed = [k for k in self.dismissed if self._exists(k, now)]
         self.released = {e: live for e, keys in self.released.items() if (live := [k for k in keys if k in self.active])}

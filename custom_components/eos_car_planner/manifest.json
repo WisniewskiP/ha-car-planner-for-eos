@@ -1,6 +1,6 @@
 {
-  "domain": "trip_planner",
-  "name": "Trip Planner",
+  "domain": "eos_car_planner",
+  "name": "EOS Car Planner",
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["frontend", "http", "websocket_api"],
@@ -10,5 +10,5 @@
   "issue_tracker": "https://github.com/",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.2.0"
+  "version": "0.3.0"
 }

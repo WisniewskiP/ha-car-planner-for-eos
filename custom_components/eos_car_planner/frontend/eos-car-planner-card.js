@@ -1,6 +1,6 @@
-/* Trip planner card. Served and loaded by the trip_planner integration; no dashboard resource needed.
+/* EOS Car Planner card. Served and loaded by the eos_car_planner integration; no dashboard resource needed.
  *
- *   type: custom:trip-planner-card
+ *   type: custom:eos-car-planner-card
  *   title: Car trips                                          (optional)
  *   departure_entity: sensor.car_for_eos_next_departure           (optional, what EOS reads)
  *   level_entity: sensor.car_for_eos_min_soc_percentage           (optional, what EOS reads)
@@ -18,23 +18,25 @@ const TEXT = {
     nextDays: "Next days", from: "From", to: "To", days: "days",
     none: "No trips in this period.",
     loading: "Loading …",
-    notRunning: "The trip planner is not running. EOS uses its fallback: a departure every day.",
+    notRunning: "The car planner is not running. EOS uses its fallback: a departure every day.",
     lost: "The stored trips are missing. EOS uses its fallback (a departure every day) until a trip is saved. Enter the trips again or restore a backup.",
     eosTitle: "EOS is aiming for",
     eosTarget: (level, when) => `${level} % by ${when}`,
     eosFar: (when, level) => `Next trip: ${when}. It is more than 36 h away, so EOS only keeps at least ${level} % for now.`,
     eosNoTrip: (level) => `No trip planned. EOS keeps at least ${level} %.`,
-    eosFallback: (level, when) => `Fallback, because the trip planner is not working: ${level} % by ${when}`,
+    eosFallback: (level, when) => `Fallback, because the car planner is not working: ${level} % by ${when}`,
     eosMissing: "The EOS values are not available.",
     decisive: (level, name, when) => `The level comes from a later trip: ${name}, ${when}, needs ${level} %.`,
     carNow: (soc) => `Car now: ${soc} %`,
     inTime: (t) => `in ${t}`,
     overLimit: (need, limit, name) => `Needs ${need} %, but charging stops at ${limit} % (${name}).`,
     neutralLimit: (need, reach) => `Needs ${need} %, reachable ${reach} %.`,
-    raise: "Raise limit", raising: "The limit is being raised …",
+    raiseBox: "Raise the charge limit for this trip", raising: "The limit is being raised …", retry: "Try again",
+    raiseHint: "Raised at most 36 h before departure, and only after the trip before it has left. Set back at departure.",
+    raiseHow: "To raise the limit for it, edit the trip.",
     raiseOnly: (level) => `The limit can be raised to ${level} % at most.`,
     raisedTo: (level) => `limit raised to ${level} %`,
-    raiseLater: (need, limit) => `Needs ${need} %, the limit is ${limit} %. It is raised automatically 36 h before a departure.`,
+    raiseLater: (limit, when) => `The limit (${limit} %) will be raised for this trip on ${when}.`,
     raisedTitle: "Charge limit raised", automatically: "automatically",
     raisedFor: (trips) => `For: ${trips}`,
     limitLine: (name, set, previous) => `${name}: ${set} %, back to ${previous} % at departure`,
@@ -44,7 +46,7 @@ const TEXT = {
     problem: {
       unavailable: (n) => `${n} is not available right now. It is tried again as soon as it is.`,
       raise: (n, v) => `${n} could not be set to ${v} %. Trying again.`,
-      raiseGivenUp: (n, v) => `${n} could not be set to ${v} %. Press “Raise limit” to try again, or set it by hand.`,
+      raiseGivenUp: (n, v) => `${n} could not be set to ${v} %. Try again, or set it by hand.`,
       restore: (n, v) => `${n} could not be set back to ${v} %. Trying again every 5 minutes.`,
     },
     defaultLevel: "default",
@@ -82,23 +84,25 @@ const TEXT = {
     nextDays: "Nächste Tage", from: "Von", to: "Bis", days: "Tage",
     none: "Keine Fahrten in diesem Zeitraum.",
     loading: "Lädt …",
-    notRunning: "Der Fahrtenplaner läuft nicht. EOS nutzt die Ersatzregel: jeden Tag eine Abfahrt.",
+    notRunning: "Der EOS Car Planner läuft nicht. EOS nutzt die Ersatzregel: jeden Tag eine Abfahrt.",
     lost: "Die gespeicherten Fahrten fehlen. EOS nutzt die Ersatzregel (jeden Tag eine Abfahrt), bis eine Fahrt gespeichert wird. Fahrten neu eintragen oder Backup einspielen.",
     eosTitle: "EOS lädt auf",
     eosTarget: (level, when) => `${level} % bis ${when}`,
     eosFar: (when, level) => `Nächste Fahrt: ${when}. Sie ist mehr als 36 h entfernt, daher hält EOS vorerst nur mindestens ${level} %.`,
     eosNoTrip: (level) => `Keine Fahrt geplant. EOS hält mindestens ${level} %.`,
-    eosFallback: (level, when) => `Ersatzregel, weil der Fahrtenplaner nicht funktioniert: ${level} % bis ${when}`,
+    eosFallback: (level, when) => `Ersatzregel, weil der EOS Car Planner nicht funktioniert: ${level} % bis ${when}`,
     eosMissing: "Die EOS-Werte sind nicht verfügbar.",
     decisive: (level, name, when) => `Der Ladestand kommt von einer späteren Fahrt: ${name}, ${when}, braucht ${level} %.`,
     carNow: (soc) => `Auto jetzt: ${soc} %`,
     inTime: (t) => `in ${t}`,
     overLimit: (need, limit, name) => `Braucht ${need} %, geladen wird aber nur bis ${limit} % (${name}).`,
     neutralLimit: (need, reach) => `Braucht ${need} %, erreichbar ${reach} %.`,
-    raise: "Grenze anheben", raising: "Die Grenze wird angehoben …",
+    raiseBox: "Ladegrenze für diese Fahrt anheben", raising: "Die Grenze wird angehoben …", retry: "Erneut versuchen",
+    raiseHint: "Frühestens 36 h vor der Abfahrt und erst, wenn die Fahrt davor gestartet ist. Zur Abfahrt wird sie zurückgesetzt.",
+    raiseHow: "Zum Anheben die Fahrt bearbeiten.",
     raiseOnly: (level) => `Die Grenze lässt sich höchstens auf ${level} % anheben.`,
     raisedTo: (level) => `Grenze auf ${level} % angehoben`,
-    raiseLater: (need, limit) => `Braucht ${need} %, die Grenze ist ${limit} %. Sie wird 36 h vor einer Abfahrt automatisch angehoben.`,
+    raiseLater: (limit, when) => `Die Grenze (${limit} %) wird für diese Fahrt am ${when} angehoben.`,
     raisedTitle: "Ladegrenze angehoben", automatically: "automatisch",
     raisedFor: (trips) => `Für: ${trips}`,
     limitLine: (name, set, previous) => `${name}: ${set} %, zur Abfahrt zurück auf ${previous} %`,
@@ -108,7 +112,7 @@ const TEXT = {
     problem: {
       unavailable: (n) => `${n} ist gerade nicht verfügbar. Sobald das wieder so ist, geht es weiter.`,
       raise: (n, v) => `${n} ließ sich nicht auf ${v} % setzen. Neuer Versuch folgt.`,
-      raiseGivenUp: (n, v) => `${n} ließ sich nicht auf ${v} % setzen. „Grenze anheben“ versucht es erneut, oder setze sie von Hand.`,
+      raiseGivenUp: (n, v) => `${n} ließ sich nicht auf ${v} % setzen. Versuche es erneut oder setze sie von Hand.`,
       restore: (n, v) => `${n} ließ sich nicht auf ${v} % zurücksetzen. Neuer Versuch alle 5 Minuten.`,
     },
     defaultLevel: "Standard",
@@ -143,7 +147,7 @@ const TEXT = {
 
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 const WORKDAYS = [0, 1, 2, 3, 4];
-const FILTER_KEY = "trip-planner-card.filter";
+const FILTER_KEY = "eos-car-planner-card.filter";
 const DAY_MS = 86400000;
 
 const STYLE = `
@@ -219,7 +223,7 @@ const weekday = (day) => (asUtc(day).getUTCDay() + 6) % 7;
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const round = (value) => Math.round(Number(value));
 
-class TripPlannerCard extends HTMLElement {
+class EosCarPlannerCard extends HTMLElement {
   static getStubConfig() {
     return {};
   }
@@ -260,8 +264,8 @@ class TripPlannerCard extends HTMLElement {
       return;
     }
     const c = this._config;
-    const watched = [c.departure_entity, c.level_entity, c.soc_entity, "sensor.trip_planner_needed_charge_level",
-      "sensor.trip_planner_next_departure", "binary_sensor.trip_planner_charge_limit_too_low"];
+    const watched = [c.departure_entity, c.level_entity, c.soc_entity, "sensor.eos_car_planner_needed_charge_level",
+      "sensor.eos_car_planner_next_departure", "binary_sensor.eos_car_planner_charge_limit_too_low"];
     if (watched.some((id) => before.states[id] !== hass.states[id])) {
       this._renderEos();
       // levels, limits or the next trip changed, or the planner came back: the list may be different
@@ -288,7 +292,7 @@ class TripPlannerCard extends HTMLElement {
 
   _subscribe() {
     if (this._unsubscribe) return;
-    this._unsubscribe = this._hass.connection.subscribeMessage(() => this._refresh(), { type: "trip_planner/subscribe" });
+    this._unsubscribe = this._hass.connection.subscribeMessage(() => this._refresh(), { type: "eos_car_planner/subscribe" });
     this._unsubscribe.catch(() => (this._unsubscribe = undefined)); // planner not running yet: next refresh retries
   }
 
@@ -366,7 +370,8 @@ class TripPlannerCard extends HTMLElement {
     this._el.add.addEventListener("click", () => this._openForm("new"));
     this._el.list.addEventListener("click", (ev) => this._onListClick(ev));
     this._el.limits.addEventListener("click", (ev) => {
-      if (ev.target.closest("button")) this._change(ev.target, { type: "trip_planner/set_back" });
+      const button = ev.target.closest("button[data-type]");
+      if (button) this._change(button, { type: `eos_car_planner/${button.dataset.type}` });
     });
     this._renderEos();
     this._renderFilters();
@@ -442,7 +447,7 @@ class TripPlannerCard extends HTMLElement {
       const hours = (new Date(departure.state) - Date.now()) / 3600000;
       const left = hours < 1 ? `${Math.max(0, Math.round(hours * 60))} min` : `${Math.round(hours)} h`;
       const percent = round(level.state);
-      const planned = known(states["sensor.trip_planner_next_departure"]);
+      const planned = known(states["sensor.eos_car_planner_next_departure"]);
       const trip = departure.attributes.trip;
       if (trip === "fallback") {
         html = `<div class="warn">${escapeHtml(t.eosFallback(percent, when))}</div>`;
@@ -454,7 +459,7 @@ class TripPlannerCard extends HTMLElement {
         html = `<div class="label">${t.eosTitle}</div>
           <div class="target">${escapeHtml(t.eosTarget(percent, when))}</div>
           <div class="note">${escapeHtml(trip)} · ${t.inTime(left)}</div>`;
-        const needed = states["sensor.trip_planner_needed_charge_level"];
+        const needed = states["sensor.eos_car_planner_needed_charge_level"];
         const decisive = needed?.attributes.decisive_trip;
         if (decisive && new Date(decisive.departure).getTime() !== new Date(departure.state).getTime()) {
           const later = this._local(decisive.departure);
@@ -480,7 +485,7 @@ class TripPlannerCard extends HTMLElement {
     let data;
     let error;
     try {
-      data = await this._hass.callWS({ type: "trip_planner/list", start, end });
+      data = await this._hass.callWS({ type: "eos_car_planner/list", start, end });
     } catch (err) {
       error = err;
     }
@@ -530,7 +535,7 @@ class TripPlannerCard extends HTMLElement {
       const lines = raised.limits.map((l) => t.limitLine(l.name, round(l.set), round(l.previous))).concat(raised.by_hand.map(t.byHand));
       html += `<div class="raised"><strong>${raised.limits.every((l) => l.value === l.set) ? t.raisedTitle : t.raising}</strong><div class="note">${escapeHtml(t.raisedFor(trips))}</div>
         ${lines.map((line) => `<div class="note">${escapeHtml(line)}</div>`).join("")}
-        ${this._data.can_edit ? `<button>${t.setBack}</button>` : ""}</div>`;
+        ${this._data.can_edit ? `<button data-type="set_back">${t.setBack}</button>` : ""}</div>`;
     }
     if (!raised.trips.length && !raised.problems.length) {
       const waiting = raised.limits.filter((l) => l.value !== l.set);
@@ -539,24 +544,29 @@ class TripPlannerCard extends HTMLElement {
     for (const p of raised.problems) {
       const text = p.kind === "unavailable" ? t.problem.unavailable(p.name)
         : t.problem[p.restoring ? "restore" : p.given_up ? "raiseGivenUp" : "raise"](p.name, round(p.set));
-      html += `<div class="warn bad">⚠ ${escapeHtml(text)}${p.detail ? `<div class="hint" style="margin:4px 0 0">${escapeHtml(p.detail)}</div>` : ""}</div>`;
+      html += `<div class="warn bad">⚠ ${escapeHtml(text)}${p.detail ? `<div class="hint" style="margin:4px 0 0">${escapeHtml(p.detail)}</div>` : ""}${p.given_up && this._data.can_edit ? `<button data-type="retry">${t.retry}</button>` : ""}</div>`;
     }
     this._el.limits.innerHTML = html;
   }
 
   /** The limit line of one trip, by `limit_state` from the integration. */
-  _limitHtml(occ, index) {
+  _limitHtml(occ) {
     const t = this._t;
     const need = round(occ.effective_level);
     const limit = occ.limit && round(occ.limit.level);
     const line = (text) => `<div class="note sub">${escapeHtml(text)}</div>`;
     if (occ.limit_state === "raising") return line(t.raising);
-    if (occ.limit_state === "automatic") return line(t.raiseLater(need, limit));
+    if (occ.limit_state === "planned") return line(t.raiseLater(limit, `${this._date(occ.raise_at)}, ${this._time(occ.raise_at)}`));
     if (occ.limit_state !== "over") return "";
     if (!this._data.warn) return line(t.neutralLimit(need, limit));
-    const only = occ.can_raise && occ.reachable < occ.effective_level ? ` ${t.raiseOnly(round(occ.reachable))}` : "";
-    const button = occ.can_raise && this._data.can_edit ? `<button data-act="raise" data-i="${index}">${t.raise}</button>` : "";
-    return `<div class="warn">⚠ ${escapeHtml(t.overLimit(need, limit, occ.limit.name) + only)}${button}</div>`;
+    const how = !occ.raise_limit && this._data.can_edit && this._canRaise(occ.effective_level) ? ` ${t.raiseHow}` : "";
+    return `<div class="warn">⚠ ${escapeHtml(t.overLimit(need, limit, occ.limit.name) + how)}</div>`;
+  }
+
+  /** Can the limit be raised for a trip that needs this level? */
+  _canRaise(need) {
+    const { limit, highest_limit: highest } = this._data;
+    return Boolean(limit) && highest !== null && need > limit.level && highest > limit.level;
   }
 
   _row(occ, index, now) {
@@ -577,7 +587,7 @@ class TripPlannerCard extends HTMLElement {
       back = `${t.back} ${sameDay ? "" : `${this._date(occ.return)}, `}${this._time(occ.return)}`;
     }
     const level = `${round(occ.effective_level)} %${occ.level === null ? ` (${t.defaultLevel})` : ""}`;
-    const warn = occ.cancelled || past ? "" : this._limitHtml(occ, index);
+    const warn = occ.cancelled || past ? "" : this._limitHtml(occ);
     if (occ.limit_state === "raised") chips.push(`<span class="chip">${t.raisedTo(round(occ.limit.level))}</span>`);
     const icon = (act, name, label) =>
       `<button class="icon" data-act="${act}" data-i="${index}" title="${label}" aria-label="${label}: ${escapeHtml(occ.name)}, ${this._date(occ.departure)}"><ha-icon icon="${name}"></ha-icon></button>`;
@@ -595,8 +605,7 @@ class TripPlannerCard extends HTMLElement {
     const button = ev.target.closest("button[data-act]");
     const occ = button && this._data.occurrences[button.dataset.i];
     if (!occ) return;
-    if (button.dataset.act === "restore") this._change(button, { type: "trip_planner/restore", uid: occ.uid, day: occ.day });
-    else if (button.dataset.act === "raise") this._change(button, { type: "trip_planner/raise_limit", uid: occ.uid, day: occ.day });
+    if (button.dataset.act === "restore") this._change(button, { type: "eos_car_planner/restore", uid: occ.uid, day: occ.day });
     else if (button.dataset.act === "cancel") this._openCancel(occ);
     else if (occ.recurring) this._openScope(occ);
     else this._openForm("single", occ);
@@ -648,7 +657,7 @@ class TripPlannerCard extends HTMLElement {
 
   _openCancel(occ) {
     const t = this._t;
-    const cancel = (scope) => this._send({ type: "trip_planner/cancel", uid: occ.uid, scope, day: occ.day });
+    const cancel = (scope) => this._send({ type: "eos_car_planner/cancel", uid: occ.uid, scope, day: occ.day });
     if (occ.recurring) {
       this._choices(t.whichCancel, occ, cancel, "danger");
       return;
@@ -706,6 +715,8 @@ class TripPlannerCard extends HTMLElement {
         <label data-return-days>${t.daysLater}<input type="number" name="returnDays" min="0" max="60" value="${daysApart(depDate, retDate)}"></label></div>
       <label>${t.level}<input type="number" name="level" min="1" max="100" inputmode="numeric" placeholder="${round(data.default_level)}" value="${level}"></label>
       <div class="hint">${t.levelHint(round(data.default_level))}</div>
+      <div data-raise hidden><label class="check"><input type="checkbox" name="raiseLimit" ${trip.raise_limit ? "checked" : ""}>${t.raiseBox}</label>
+        <div class="hint">${t.raiseHint}</div></div>
       <div class="warn" data-limit hidden style="margin-bottom:12px"></div>
       <div ${canRepeat ? "" : "hidden"}>
         <label>${t.repeat}<select name="repeat">${option("never", t.never)}${option("daily", t.rDaily)}${option("weekdays", t.rWeekdays)}${option("weekly", t.rWeekly)}</select></label>
@@ -737,8 +748,14 @@ class TripPlannerCard extends HTMLElement {
       }
       const need = field("level").value === "" ? data.default_level : Number(field("level").value);
       const box = form.querySelector("[data-limit]");
-      box.hidden = !(data.warn && !data.auto_raise && data.limit && need > data.limit.level);
-      if (!box.hidden) box.textContent = `⚠ ${t.overLimit(round(need), round(data.limit.level), data.limit.name)}`;
+      const canRaise = this._canRaise(need);
+      form.querySelector("[data-raise]").hidden = !canRaise || data.auto_raise;
+      const raise = canRaise && (data.auto_raise || field("raiseLimit").checked);
+      let text = "";
+      if (raise && data.highest_limit < need) text = t.raiseOnly(round(data.highest_limit));
+      else if (!raise && data.warn && data.limit && need > data.limit.level) text = t.overLimit(round(need), round(data.limit.level), data.limit.name);
+      box.hidden = !text;
+      box.textContent = `⚠ ${text}`;
     };
     field("date").addEventListener("change", () => {
       const date = field("date").value;
@@ -755,7 +772,7 @@ class TripPlannerCard extends HTMLElement {
     field("returnDays").addEventListener("change", () => {
       field("returnDate").value = addDays(field("date").value, round(field("returnDays").value) || 0);
     });
-    for (const name of ["hasReturn", "repeat"]) field(name).addEventListener("change", update);
+    for (const name of ["hasReturn", "repeat", "raiseLimit"]) field(name).addEventListener("change", update);
     field("level").addEventListener("input", update);
     for (const b of form.querySelectorAll("[data-day]"))
       b.addEventListener("click", () => {
@@ -774,7 +791,7 @@ class TripPlannerCard extends HTMLElement {
 
   _formValues(mode, occ) {
     if (mode === "new") {
-      return { name: "", departure: `${addDays(this._now.slice(0, 10), 1)}T07:00`, return: null, level: null, days: [], until: null };
+      return { name: "", departure: `${addDays(this._now.slice(0, 10), 1)}T07:00`, return: null, level: null, days: [], until: null, raise_limit: false };
     }
     if (mode === "single" || mode === "one") return { ...occ, days: [], until: null };
     const series = this._data.trips[occ.uid];
@@ -806,10 +823,11 @@ class TripPlannerCard extends HTMLElement {
     const levelText = field("level").value;
     if (levelText === "" && field("level").validity.badInput) return this._dialogError(t.errors.invalid_level);
     const message = {
-      type: "trip_planner/save",
+      type: "eos_car_planner/save",
       trip: {
         name: field("name").value, departure, return: back, level: levelText === "" ? null : Number(levelText),
         days, until: recurring ? field("until").value || null : null,
+        raise_limit: field("raiseLimit").checked,
       },
     };
     if (mode !== "new") Object.assign(message, { uid: occ.uid, scope: mode === "single" ? "all" : mode, day: occ.day });
@@ -817,12 +835,12 @@ class TripPlannerCard extends HTMLElement {
   }
 }
 
-if (!customElements.get("trip-planner-card")) {
-  customElements.define("trip-planner-card", TripPlannerCard);
+if (!customElements.get("eos-car-planner-card")) {
+  customElements.define("eos-car-planner-card", EosCarPlannerCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
-    type: "trip-planner-card",
-    name: "Trip planner",
+    type: "eos-car-planner-card",
+    name: "EOS Car Planner",
     description: "Plan car trips for EOS: single and repeating, with edit and cancel.",
   });
 }

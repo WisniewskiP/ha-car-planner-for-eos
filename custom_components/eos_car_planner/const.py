@@ -1,9 +1,9 @@
-"""Constants of the Trip Planner."""
+"""Constants of the EOS Car Planner."""
 
 from datetime import timedelta
 
-DOMAIN = "trip_planner"
-VERSION = "0.2.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+DOMAIN = "eos_car_planner"
+VERSION = "0.3.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
@@ -27,8 +27,8 @@ MAX_LIST_DAYS = 400
 STATUS_OK = "ok"
 STATUS_TRIPS_LOST = "trips_lost"
 
-STORAGE_KEY = "trip_planner.trips"
+STORAGE_KEY = "eos_car_planner.trips"
 STORAGE_VERSION = 1
 
-CARD_FILE = "trip-planner-card.js"
+CARD_FILE = "eos-car-planner-card.js"
 CARD_URL = f"/{DOMAIN}/{CARD_FILE}"

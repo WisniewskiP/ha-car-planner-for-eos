@@ -7,13 +7,13 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.trip_planner.const import CARD_URL, DOMAIN, STORAGE_KEY
+from custom_components.eos_car_planner.const import CARD_URL, DOMAIN, STORAGE_KEY
 
-DEPARTURE = "sensor.trip_planner_next_departure"
-LEVEL = "sensor.trip_planner_needed_charge_level"
-RETURN = "sensor.trip_planner_expected_return"
-LIMIT = "binary_sensor.trip_planner_charge_limit_too_low"
-CALENDAR = "calendar.trip_planner_trips"
+DEPARTURE = "sensor.eos_car_planner_next_departure"
+LEVEL = "sensor.eos_car_planner_needed_charge_level"
+RETURN = "sensor.eos_car_planner_expected_return"
+LIMIT = "binary_sensor.eos_car_planner_charge_limit_too_low"
+CALENDAR = "calendar.eos_car_planner_trips"
 
 NOW = "2026-12-16T12:00:00+01:00"  # a Wednesday
 OFFICE = {"name": "Office", "departure": "2026-12-16T07:00", "return": "2026-12-16T17:00", "days": [2]}
@@ -101,15 +101,15 @@ async def test_errors_change_nothing(ws):
 
 async def test_read_only_user(ws, hass_read_only_user, hass, hass_ws_client, hass_read_only_access_token):
     client = await hass_ws_client(hass, hass_read_only_access_token)
-    await client.send_json_auto_id({"type": "trip_planner/list", "start": "2026-12-16", "end": "2026-12-17"})
+    await client.send_json_auto_id({"type": "eos_car_planner/list", "start": "2026-12-16", "end": "2026-12-17"})
     assert (await client.receive_json())["result"]["can_edit"] is False
-    await client.send_json_auto_id({"type": "trip_planner/save", "trip": OFFICE})
+    await client.send_json_auto_id({"type": "eos_car_planner/save", "trip": OFFICE})
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
 
 
 async def test_other_cards_are_told_about_changes(hass, ws, hass_ws_client):
     other = await hass_ws_client(hass)
-    await other.send_json_auto_id({"type": "trip_planner/subscribe"})
+    await other.send_json_auto_id({"type": "eos_car_planner/subscribe"})
     assert (await other.receive_json())["success"]
     await ws("save", trip=OFFICE)
     assert (await other.receive_json())["event"] == {"changed": True}
@@ -123,7 +123,7 @@ async def test_levels_limit_and_warning(hass, ws):
     assert hass.states.get(LIMIT).state == "off"
     await ws("save", trip={"name": "Far", "departure": "2026-12-17T08:00", "level": 95})
     level = hass.states.get(LEVEL)
-    assert float(level.state) == 95
+    assert float(level.state) == 80  # up to the limit; Far itself needs more
     assert level.attributes["decisive_trip"]["name"] == "Far"
     assert hass.states.get(LIMIT).state == "on"
     result, _ = await listed(ws)
@@ -201,7 +201,7 @@ async def test_translations_match():
     import json
     from pathlib import Path
 
-    base = Path(__file__).parent.parent / "custom_components/trip_planner"
+    base = Path(__file__).parent.parent / "custom_components/eos_car_planner"
     load = lambda name: json.loads((base / name).read_text(encoding="utf-8"))  # noqa: E731
 
     def keys(node, path=""):
@@ -215,7 +215,7 @@ async def test_versions_match():
     import json
     from pathlib import Path
 
-    from custom_components.trip_planner.const import VERSION
+    from custom_components.eos_car_planner.const import VERSION
 
-    manifest = Path(__file__).parent.parent / "custom_components/trip_planner/manifest.json"
+    manifest = Path(__file__).parent.parent / "custom_components/eos_car_planner/manifest.json"
     assert json.loads(manifest.read_text())["version"] == VERSION

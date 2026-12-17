@@ -1,4 +1,4 @@
-"""Trip Planner: car trips that tell EOS when the car must be charged, and how far."""
+"""EOS Car Planner: car trips that tell EOS when the car must be charged, and how far."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CARD_FILE, CARD_URL, DOMAIN, VERSION
-from .manager import TripManager, TripPlannerConfigEntry
+from .manager import TripManager, EosCarPlannerConfigEntry
 from .websocket import async_register_commands
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.CALENDAR, Platform.SENSOR]
@@ -28,7 +28,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: EosCarPlannerConfigEntry) -> bool:
     manager = TripManager(hass, entry)
     await manager.async_start()
     entry.runtime_data = manager
@@ -36,10 +36,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) 
     return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: EosCarPlannerConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_remove_entry(hass: HomeAssistant, entry: TripPlannerConfigEntry) -> None:
+async def async_remove_entry(hass: HomeAssistant, entry: EosCarPlannerConfigEntry) -> None:
     """Nobody would set raised limits back later, so try it now. The trips stay stored."""
     await TripManager(hass, entry).async_set_back_for_good()
