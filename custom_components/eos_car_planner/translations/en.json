@@ -11,7 +11,8 @@
           "max_level_entity": "Planner's maximum charge level",
           "warn": "Show a warning when a trip needs more than the limit",
           "auto_raise": "Raise the limit automatically",
-          "country": "Country for public holidays"
+          "country": "Country for public holidays",
+          "output": "Send the plan to"
         },
         "data_description": {
           "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
@@ -19,7 +20,8 @@
           "max_level_entity": "The maximum your energy planner (EOS) uses for the car, if it has one. The lower of the two limits counts, so both are raised and set back together.",
           "warn": "If you turn this off and do not raise the limit automatically, a trip that needs more than the limit leaves with too little charge, without a warning. The list still shows the needed and the reachable level. Failures are always shown.",
           "auto_raise": "For every trip that needs more, without ticking it in the trip. The limits are raised at most 36 hours before departure and after the trip before it has left, and set back at the planned departure. Needs the car's charge limit. A limit you change by hand is left alone.",
-          "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next."
+          "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next.",
+          "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car."
         }
       },
       "region": {
@@ -28,6 +30,44 @@
         "data": {
           "region": "Region"
         }
+      },
+      "eos": {
+        "title": "Send the plan to EOS",
+        "description": "The planner writes four values of the car in EOS every minute when they differ: minimum and maximum charge level, departure, and from when it may charge. Remove these four from EOS's Home Assistant adapter (`config_entity_ids`), and do not let Energiezentrale manage this car, otherwise they overwrite each other. Cars in EOS: {cars}",
+        "data": {
+          "eos_url": "EOS address",
+          "eos_car": "Car in EOS",
+          "min_level": "Minimum charge level",
+          "fallback_time": "Fallback departure",
+          "arrival_time": "Usual return",
+          "home_entity": "Car at home",
+          "plugged_entity": "Car plugged in"
+        },
+        "data_description": {
+          "eos_url": "For example http://localhost:8503, or the address of the EOS app in Home Assistant.",
+          "eos_car": "The device id of the car in EOS. Empty: the only car EOS has.",
+          "min_level": "Kept at all times, also without a trip in the next 36 hours.",
+          "fallback_time": "When the trips are lost, EOS gets a departure every day at this time with the default charge level, so the car still charges.",
+          "arrival_time": "While the car is away on a trip without a return time, it may charge from this time on.",
+          "home_entity": "Optional. A device tracker or person (home), or a binary sensor (on). The car may charge now while it is home or plugged in. Without both entities it always may.",
+          "plugged_entity": "Optional. A binary sensor (on) or a sensor above 0, e.g. the wallbox's cable state."
+        }
+      },
+      "energiezentrale": {
+        "title": "Send the plan to EOS Energiezentrale",
+        "description": "The planner sets Energiezentrale's single charging goal: schedule \"once\", the next departure and the needed level; \"off\" without a trip. This only works while no goal list is saved in Energiezentrale's car panel: then these entities are unavailable. Energiezentrale also uses this level for fast charging.",
+        "data": {
+          "ez_schedule_entity": "Departure schedule",
+          "ez_departure_entity": "One-time departure",
+          "ez_level_entity": "Target charge level",
+          "fallback_time": "Fallback departure"
+        },
+        "data_description": {
+          "ez_schedule_entity": "Energiezentrale's select \"Departure schedule\".",
+          "ez_departure_entity": "Energiezentrale's text \"One-time departure (ISO timestamp)\".",
+          "ez_level_entity": "Energiezentrale's number \"Target SoC\".",
+          "fallback_time": "When the trips are lost, the goal is this time every day with the default charge level, so the car still charges."
+        }
       }
     },
     "abort": {
@@ -35,7 +75,11 @@
     },
     "error": {
       "car_limit_needed": "Choose the car's charge limit first, or turn this off.",
-      "region_needed": "Please choose a region, or \"Only nationwide holidays\"."
+      "region_needed": "Please choose a region, or \"Only nationwide holidays\".",
+      "cannot_connect": "EOS cannot be reached at this address.",
+      "car_not_found": "EOS has no car with this id.",
+      "no_car": "EOS has no car. Add the car in EOS first.",
+      "entity_missing": "This entity does not exist."
     }
   },
   "options": {
@@ -48,7 +92,8 @@
           "max_level_entity": "Planner's maximum charge level",
           "warn": "Show a warning when a trip needs more than the limit",
           "auto_raise": "Raise the limit automatically",
-          "country": "Country for public holidays"
+          "country": "Country for public holidays",
+          "output": "Send the plan to"
         },
         "data_description": {
           "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
@@ -56,7 +101,8 @@
           "max_level_entity": "The maximum your energy planner (EOS) uses for the car, if it has one. The lower of the two limits counts, so both are raised and set back together.",
           "warn": "If you turn this off and do not raise the limit automatically, a trip that needs more than the limit leaves with too little charge, without a warning. The list still shows the needed and the reachable level. Failures are always shown.",
           "auto_raise": "For every trip that needs more, without ticking it in the trip. The limits are raised at most 36 hours before departure and after the trip before it has left, and set back at the planned departure. Needs the car's charge limit. A limit you change by hand is left alone.",
-          "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next."
+          "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next.",
+          "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car."
         }
       },
       "region": {
@@ -65,11 +111,53 @@
         "data": {
           "region": "Region"
         }
+      },
+      "eos": {
+        "title": "Send the plan to EOS",
+        "description": "The planner writes four values of the car in EOS every minute when they differ: minimum and maximum charge level, departure, and from when it may charge. Remove these four from EOS's Home Assistant adapter (`config_entity_ids`), and do not let Energiezentrale manage this car, otherwise they overwrite each other. Cars in EOS: {cars}",
+        "data": {
+          "eos_url": "EOS address",
+          "eos_car": "Car in EOS",
+          "min_level": "Minimum charge level",
+          "fallback_time": "Fallback departure",
+          "arrival_time": "Usual return",
+          "home_entity": "Car at home",
+          "plugged_entity": "Car plugged in"
+        },
+        "data_description": {
+          "eos_url": "For example http://localhost:8503, or the address of the EOS app in Home Assistant.",
+          "eos_car": "The device id of the car in EOS. Empty: the only car EOS has.",
+          "min_level": "Kept at all times, also without a trip in the next 36 hours.",
+          "fallback_time": "When the trips are lost, EOS gets a departure every day at this time with the default charge level, so the car still charges.",
+          "arrival_time": "While the car is away on a trip without a return time, it may charge from this time on.",
+          "home_entity": "Optional. A device tracker or person (home), or a binary sensor (on). The car may charge now while it is home or plugged in. Without both entities it always may.",
+          "plugged_entity": "Optional. A binary sensor (on) or a sensor above 0, e.g. the wallbox's cable state."
+        }
+      },
+      "energiezentrale": {
+        "title": "Send the plan to EOS Energiezentrale",
+        "description": "The planner sets Energiezentrale's single charging goal: schedule \"once\", the next departure and the needed level; \"off\" without a trip. This only works while no goal list is saved in Energiezentrale's car panel: then these entities are unavailable. Energiezentrale also uses this level for fast charging.",
+        "data": {
+          "ez_schedule_entity": "Departure schedule",
+          "ez_departure_entity": "One-time departure",
+          "ez_level_entity": "Target charge level",
+          "fallback_time": "Fallback departure"
+        },
+        "data_description": {
+          "ez_schedule_entity": "Energiezentrale's select \"Departure schedule\".",
+          "ez_departure_entity": "Energiezentrale's text \"One-time departure (ISO timestamp)\".",
+          "ez_level_entity": "Energiezentrale's number \"Target SoC\".",
+          "fallback_time": "When the trips are lost, the goal is this time every day with the default charge level, so the car still charges."
+        }
       }
     },
     "error": {
       "car_limit_needed": "Choose the car's charge limit first, or turn this off.",
-      "region_needed": "Please choose a region, or \"Only nationwide holidays\"."
+      "region_needed": "Please choose a region, or \"Only nationwide holidays\".",
+      "cannot_connect": "EOS cannot be reached at this address.",
+      "car_not_found": "EOS has no car with this id.",
+      "no_car": "EOS has no car. Add the car in EOS first.",
+      "entity_missing": "This entity does not exist."
     }
   },
   "entity": {
@@ -92,6 +180,16 @@
       },
       "expected_return": {
         "name": "Expected return"
+      },
+      "delivery": {
+        "name": "Plan delivery",
+        "state": {
+          "waiting": "Waiting",
+          "ok": "Delivered",
+          "failed": "Failed",
+          "conflict": "Stopped: something else changes the goal",
+          "goal_list": "Stopped: goal list in Energiezentrale"
+        }
       }
     }
   },
@@ -107,6 +205,35 @@
     "restore_failed": {
       "title": "The charge limit could not be set back",
       "description": "\"{name}\" could not be set back to {value} % after a trip. The planner keeps trying every 5 minutes. You can also set it by hand."
+    },
+    "delivery_failed_eos": {
+      "title": "The charging goal does not reach EOS",
+      "description": "For 15 minutes the planner could not write the car's goal into EOS ({detail}). EOS plans with the old values. Check that EOS runs and the address and car are right in the planner's settings."
+    },
+    "delivery_failed_energiezentrale": {
+      "title": "The charging goal does not reach Energiezentrale",
+      "description": "For 15 minutes the planner could not set Energiezentrale's goal ({detail}). Check the three entities in the planner's settings."
+    },
+    "delivery_conflict_eos": {
+      "title": "Something else changes the car's goal in EOS",
+      "description": "The planner wrote the car's goal into EOS, and it was changed back three times within an hour. Probably EOS's Home Assistant adapter still maps the car's values, or Energiezentrale manages the car. The planner stopped writing. Remove the other writer, then reload EOS Car Planner."
+    },
+    "delivery_conflict_energiezentrale": {
+      "title": "Something else changes Energiezentrale's goal",
+      "description": "The planner set Energiezentrale's goal, and it was changed back three times within an hour, e.g. by an automation or by hand. The planner stopped. Remove the other writer, then reload EOS Car Planner."
+    },
+    "energiezentrale_goal_list": {
+      "title": "Energiezentrale uses a goal list",
+      "description": "Energiezentrale's single charging goal is unavailable, probably because a goal list was saved in its car panel. The planner cannot send its trips until the list is removed there. Until then, EOS charges for the goals in Energiezentrale's list."
+    }
+  },
+  "selector": {
+    "output": {
+      "options": {
+        "sensors": "Home Assistant sensors (nothing is written)",
+        "eos": "EOS directly",
+        "energiezentrale": "EOS Energiezentrale"
+      }
     }
   }
 }

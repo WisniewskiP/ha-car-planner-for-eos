@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, time
 import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import STATE_HOME, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
@@ -15,18 +16,35 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_ARRIVAL_TIME,
     CONF_AUTO_RAISE,
     CONF_CAR_LIMIT_ENTITY,
     CONF_COUNTRY,
     CONF_DEFAULT_LEVEL_ENTITY,
+    CONF_EOS_CAR,
+    CONF_EOS_URL,
+    CONF_EZ_DEPARTURE,
+    CONF_EZ_LEVEL,
+    CONF_EZ_SCHEDULE,
+    CONF_FALLBACK_TIME,
+    CONF_HOME_ENTITY,
     CONF_INITIALIZED,
     CONF_MAX_LEVEL_ENTITY,
+    CONF_MIN_LEVEL,
+    CONF_OUTPUT,
+    CONF_PLUGGED_ENTITY,
     CONF_REGION,
     CONF_WARN,
+    DEFAULT_ARRIVAL_TIME,
+    DEFAULT_FALLBACK_TIME,
+    DEFAULT_MIN_LEVEL,
     DOMAIN,
     FALLBACK_LEVEL,
     LOOKAHEAD,
     MIN_HOME_TIME,
+    OUTPUT_EOS,
+    OUTPUT_EZ,
+    OUTPUT_SENSORS,
     STATUS_OK,
     STATUS_TRIPS_LOST,
     STORAGE_KEY,
@@ -34,8 +52,10 @@ from .const import (
     WARN_AHEAD,
     WINDOW,
 )
+from .goal import Settings
 from .limits import LimitControl
 from .model import Holiday, Occurrence, Plan, Trip, TripBook, make_plan, no_holiday
+from .outputs import ISSUE_CONFLICT, ISSUE_FAILED, ISSUE_GOAL_LIST, EosSender, EzSender, Sender
 from .public_holidays import PublicHolidays
 
 _LOGGER = logging.getLogger(__name__)
@@ -53,6 +73,14 @@ class TripManager:
         self.plan = Plan()
         self.limits = LimitControl(self)
         self._step_waiting = False
+        self.sender: Sender | None = None
+        if self.output == OUTPUT_EOS:
+            self.sender = EosSender(self, self._option(CONF_EOS_URL), self._option(CONF_EOS_CAR))
+        elif self.output == OUTPUT_EZ:
+            self.sender = EzSender(
+                self, self._option(CONF_EZ_SCHEDULE), self._option(CONF_EZ_DEPARTURE), self._option(CONF_EZ_LEVEL)
+            )
+        self._send_waiting = False
         self.over_limit: list[Occurrence] = []
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY, atomic_writes=True)
         self._listeners: list[tuple[Callable[[], None], bool]] = []
@@ -60,6 +88,8 @@ class TripManager:
     # ---- start and storage ----
 
     async def async_start(self) -> None:
+        for issue in (ISSUE_CONFLICT, ISSUE_FAILED, ISSUE_GOAL_LIST):  # a new start, maybe with other settings
+            ir.async_delete_issue(self.hass, DOMAIN, issue)
         await self._async_load_holidays()
         self.book = TripBook(holiday=self._holiday)
         data = await self._store.async_load()
@@ -86,7 +116,7 @@ class TripManager:
         self.refresh()
 
         self.entry.async_on_unload(async_track_time_change(self.hass, self._on_time, second=0))
-        watched = [e for e in (self.default_level_entity, *self.limit_entities) if e]
+        watched = [e for e in (self.default_level_entity, *self.limit_entities, *self.presence_entities) if e]
         if watched:
             self.entry.async_on_unload(async_track_state_change_event(self.hass, watched, self._on_time))
 
@@ -159,6 +189,53 @@ class TripManager:
         return list(dict.fromkeys(e for e in both if e))
 
     @property
+    def output(self) -> str:
+        return self._option(CONF_OUTPUT) or OUTPUT_SENSORS
+
+    @property
+    def presence_entities(self) -> list[str]:
+        if self.output != OUTPUT_EOS:
+            return []
+        return [e for e in (self._option(CONF_HOME_ENTITY), self._option(CONF_PLUGGED_ENTITY)) if e]
+
+    @property
+    def ok(self) -> bool:
+        """False: the trips are not known, the fallback is used."""
+        return self.status == STATUS_OK
+
+    @property
+    def home(self) -> bool:
+        """At home or plugged in, so it may charge now. Unknown counts as home: rather charge too early."""
+        entities = self.presence_entities
+        if not entities:
+            return True
+        known = False
+        for entity_id in entities:
+            state = self.hass.states.get(entity_id)
+            if state is None or state.state in ("unknown", "unavailable"):
+                continue
+            known = True
+            if state.state in (STATE_HOME, STATE_ON, "true"):
+                return True
+            try:
+                if float(state.state) > 0:  # e.g. a cable state 0/1
+                    return True
+            except ValueError:
+                pass
+        return not known
+
+    @property
+    def goal_settings(self) -> Settings:
+        limit = self.limits._lowest({e: self.limits.value(e) for e in self.limit_entities})  # as they are now
+        return Settings(
+            minimum=float(self._option(CONF_MIN_LEVEL) or DEFAULT_MIN_LEVEL),
+            maximum=limit.level if limit else 100.0,
+            default_level=self.default_level,
+            fallback_time=time.fromisoformat(self._option(CONF_FALLBACK_TIME) or DEFAULT_FALLBACK_TIME),
+            arrival_time=time.fromisoformat(self._option(CONF_ARRIVAL_TIME) or DEFAULT_ARRIVAL_TIME),
+        )
+
+    @property
     def warn(self) -> bool:
         return self._option(CONF_WARN) is not False
 
@@ -191,10 +268,18 @@ class TripManager:
         if not self._step_waiting:  # one waiting step is enough: it looks at the newest state
             self._step_waiting = True
             self.entry.async_create_background_task(self.hass, self._async_limits(), "eos_car_planner limits")
+        if self.sender and not self._send_waiting:
+            self._send_waiting = True
+            self.entry.async_create_background_task(self.hass, self._async_send(), "eos_car_planner send")
 
     async def _async_limits(self) -> None:
         self._step_waiting = False
         await self.limits.async_step()
+
+    async def _async_send(self) -> None:
+        self._send_waiting = False
+        if self.sender:
+            await self.sender.async_step()
 
     @callback
     def async_publish(self, trips_changed: bool = False) -> None:

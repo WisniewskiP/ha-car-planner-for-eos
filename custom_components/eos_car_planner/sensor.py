@@ -8,19 +8,29 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
 from .entity import TripEntity
 from .manager import TripManager, EosCarPlannerConfigEntry
 from .model import to_instant
+from .outputs import STATES
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: EosCarPlannerConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     manager = entry.runtime_data
-    async_add_entities([NextDeparture(manager), NeededLevel(manager), ExpectedReturn(manager)])
+    entities: list[SensorEntity] = [NextDeparture(manager), NeededLevel(manager), ExpectedReturn(manager)]
+    if manager.sender:
+        entities.append(Delivery(manager))
+    else:  # "Home Assistant sensors": nothing is sent, so no delivery to show, not even an unavailable one
+        registry = er.async_get(hass)
+        if entity_id := registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_delivery"):
+            registry.async_remove(entity_id)
+    async_add_entities(entities)
 
 
 class NextDeparture(TripEntity, SensorEntity):
@@ -85,3 +95,21 @@ class ExpectedReturn(TripEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         trip = self.manager.plan.under_way or self.manager.plan.next
         return {"under_way": self.manager.plan.under_way is not None, "trip": trip.name if trip else None}
+
+
+class Delivery(TripEntity, SensorEntity):
+    """Whether the goal reaches EOS or Energiezentrale. Only with "Send the plan to" set to one of them."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STATES
+
+    def __init__(self, manager: TripManager) -> None:
+        super().__init__(manager, "sensor", "delivery")
+
+    @property
+    def native_value(self) -> str:
+        return self.manager.sender.state
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.manager.sender.as_attributes()

@@ -4,9 +4,9 @@
 
 **When must my car be ready, and how far must it be charged?**
 
-Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far. If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
+Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far: through EOS's Home Assistant adapter, directly over EOS's API, or through [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (see [Where the plan goes](#where-the-plan-goes)). If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
 
-> Status: version 0.4.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. Changing a real car's charge limit has not been tested.
+> Status: version 0.5.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. The modes "EOS directly" and "EOS Energiezentrale" (see [Where the plan goes](#where-the-plan-goes)) are tested automatically with a fake EOS and a fake Energiezentrale, and for a few minutes each in dev against EOS 0.4.0 and Energiezentrale (main of 19 December 2026); never in production. Changing a real car's charge limit has not been tested.
 
 ## What you can do
 
@@ -43,6 +43,7 @@ The set-up and *Configure* (later) show the same settings. Changing them keeps t
 | Show a warning when a trip needs more than the limit | on | Off: the list only says neutrally what is needed and what the limit is. The checkbox in the trip is there either way. **Off, and not raising automatically, means such a trip starts with too little charge and nobody warns you.** Failures are always shown. |
 | Raise the limit automatically | off | For every trip that needs more, without ticking it in the trip. Needs the car's charge limit. |
 | Country, then region, for public holidays | Home Assistant's country; region not chosen | Whose holidays a series can skip. Until you choose a region, only nationwide holidays are known. |
+| Send the plan to | Home Assistant sensors | Where the plan goes: see [Where the plan goes](#where-the-plan-goes). The two other choices ask further settings in a step of their own. |
 
 Card options (all optional): `title`, `departure_entity`, `level_entity` (what EOS reads), `soc_entity` (the car's charge level now).
 
@@ -94,8 +95,44 @@ If a trip needs more than the limit, its dialog shows the checkbox **Raise the c
 | `sensor.eos_car_planner_expected_return` | Return of the trip under way, otherwise of the next one. |
 | `binary_sensor.eos_car_planner_charge_limit_too_low` | On when a trip of the next 14 days needs more than the limit and nothing raises it. Always off when the warning is turned off. |
 | `calendar.eos_car_planner_trips` | All trips. |
+| `sensor.eos_car_planner_delivery` | Only with "EOS directly" or "EOS Energiezentrale": `ok`, `waiting`, `failed`, `conflict` (stopped: something else changes the goal) or `goal_list` (stopped: Energiezentrale uses a goal list). Attributes: the goal sent, whether it is the fallback, the last success. |
+
+## Where the plan goes
+
+The setting **Send the plan to** has three choices. Only one is active, so a car's charging goal always has one writer. EOS takes **one goal per car** (a level, a deadline, a maximum and the earliest start), and so does Energiezentrale. Two writers on the same car would overwrite each other.
+
+| Choice | What happens | For |
+|---|---|---|
+| **Home Assistant sensors** (default) | The planner writes nothing. EOS reads the planner's sensors through its own Home Assistant adapter and the package `eos/eos_to_eos.yaml`. See [What EOS needs](#what-eos-needs). | EOS with its Home Assistant adapter |
+| **EOS directly** | The planner writes the car's four values into EOS itself, over EOS's web API. | EOS without the adapter for the car, e.g. next to Energiezentrale when Energiezentrale does **not** manage the car |
+| **EOS Energiezentrale** | The planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. | Energiezentrale manages the car and the wallbox |
+
+**EOS directly**
+
+- Settings: EOS's address (e.g. `http://localhost:8503`), the car's device id in EOS (empty: the only car), the minimum level (30 %), the fallback departure (07:00), the usual return (18:00), and optionally a "car at home" entity (device tracker or person: `home`; binary sensor: `on`) and a "plugged in" entity (binary sensor `on`, or a sensor above 0 like a cable state). Without both, the car may always charge now.
+- Every minute the planner reads the car's device in EOS (`GET /v1/config/devices/electric_vehicles/<car>`) and writes only what differs, one key at a time (`PUT …/<car>/<key>`): `min_soc_percentage`, `max_soc_percentage`, `min_soc_deadline_datetime`, `charge_start_datetime`. Then it reads them back. It never touches anything else in EOS.
+- The values follow the same rules as the package: the departure and level of [Two trips close together](#what-eos-needs), the minimum, the lowest charge limit as maximum, the charge start from the return, and the fallback. To keep EOS from planning anew every minute, a charge start that is already past, or moves by less than 15 minutes, and a "no trip" deadline beyond EOS's horizon are not rewritten.
+- **Before switching:** remove these four keys from EOS's Home Assistant adapter (`adapter/homeassistant/config_entity_ids`), or the adapter writes them back before every run. If Energiezentrale manages the same car, choose "EOS Energiezentrale" instead.
+- The values are changed in EOS's running configuration, not in its file. After an EOS restart the file's values come back for at most a minute, until the planner writes again.
+
+**EOS Energiezentrale**
+
+- Settings: Energiezentrale's three entities for its single goal: the select "Departure schedule", the text "One-time departure (ISO timestamp)" and the number "Target SoC". The planner suggests them when Energiezentrale is installed. Plus the fallback departure.
+- With a trip, the planner writes the next departure, the needed level (capped at the charge limit) and the schedule "once", in this order. Without a trip: "off". Energiezentrale then sends this goal to EOS itself (and also uses this level for fast charging).
+- **This works only while no goal list is saved in Energiezentrale's car panel.** Once a list is saved, these three entities become unavailable. The planner then stops, says so in the delivery sensor and under Repairs, and continues when they are back. A proper interface in Energiezentrale ("take the goal from an entity") would remove this limit; it does not exist yet.
+- Energiezentrale only sends a goal to EOS while it controls the wallbox and knows the car's charge level.
+
+**Both modes**
+
+- **Another writer:** if a value the planner delivered is changed back three times within an hour, the planner stops sending, sets the delivery sensor to `conflict` and reports it under Repairs. Remove the other writer and reload the integration.
+- **Failures** (EOS unreachable, a value refused) are retried every minute and reported under Repairs after 15 minutes.
+- **Fallback:** when the trips are lost, the goal is the fallback departure every day with the default level, as in the package.
+- **Not covered:** if Home Assistant or the integration stops, nothing is written, and EOS keeps the last goal. The package's fallback (`binary_sensor.car_for_eos_car_planner_ok`) only exists in the sensors mode.
+- With the default, Home Assistant sensors, nothing of this runs.
 
 ## What EOS needs
+
+This section is for the default choice, **Home Assistant sensors**. For the other two see [Where the plan goes](#where-the-plan-goes).
 
 **A default EOS installation does not use the planner.** EOS only reads values from Home Assistant if you configure that, and it needs a car device. Everything below was set up by us. The entity names are our own, so no EOS default can contain them.
 
@@ -161,15 +198,16 @@ A later trip counts only up to the normal charge limit until the limit is raised
 - One car. No monthly or every-second-week repeats. A trip lasts at most 60 days.
 - A distance is not converted to a charge level.
 - If the car leaves late, EOS already plans for the following trip from the planned departure time on.
-- The planner does not check whether the car is plugged in.
+- The planner only looks at whether the car is home or plugged in with "EOS directly", and only if you choose those entities. Otherwise EOS's package or Energiezentrale decides that.
+- EOS and Energiezentrale take one charging goal per car; the planner hands on only the next departure (see [Two trips close together](#what-eos-needs)).
 
 ## Similar projects
 
-As of December 2026, from their descriptions only; none of them was installed or tested.
+As of December 2026, from their descriptions only, except Energiezentrale, whose code was read and which was tried in dev.
 
 | Project | Licence | What it does | Main difference |
 |---|---|---|---|
-| [HA_EOS_Akkodoktor_Energiezentrale](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale) | Apache-2.0 | Full front end for Akkudoktor EOS, with one-off and repeating charging goals per car | Covers much more than the car. Its README mentions neither exceptions for single dates nor raising the car's charge limit. |
+| [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (before: [szech77/HA_EOS_Akkodoktor_Energiezentrale](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale)) | Apache-2.0 | EOS's official Home Assistant integration since December 2026: set-up, control of battery and wallbox, panel; up to 32 charging goals per car, once or weekly | Covers much more than the car. Its code (read on 19 December 2026) has no exceptions for single dates, holidays can only add days, and it does not raise the car's charge limit. It sends only the earliest goal. The planner can feed it: "Send the plan to: EOS Energiezentrale". Tried in dev. |
 | [Home-Assistant-EV-Scheduler](https://github.com/BarBaar44/Home-Assistant-EV-Scheduler) | MIT | Trips from a card or by inviting the car to a meeting; raises the car's limit for a trip and restores it | For evcc or a plan sensor, not for EOS. Needs a mailbox. |
 | [charge-ahead](https://github.com/FariSoftware/charge-ahead) | MIT | Trips from any Home Assistant calendar; can write charge level and departure to other entities | Not made for EOS. |
 | [ha-ev-trip-planner](https://github.com/informatico-madrid/ha-ev-trip-planner) | MIT | One-off and repeating trips | For EMHASS, not for EOS. |
@@ -187,11 +225,14 @@ docker build -f Dockerfile.test -t eos-car-planner-test .
 sh run-tests.sh
 ```
 
-120 tests:
+138 tests:
 - `tests/test_model.py`: repeats, changed and cancelled occurrences, clock changes, choice of the next departure;
 - `tests/test_integration.py`: set-up, card commands, permissions, entities, calendar, restart, lost file;
 - `tests/test_limits.py`: raising and setting back with a simulated car: failures, changes by hand, restart, all combinations of the two options;
 - `tests/test_holidays.py`: public holidays: regions, "drive anyway", year change, settings;
-- `tests/test_eos_package.py`: the values EOS reads, from the real package file, and the fallback.
+- `tests/test_eos_package.py`: the values EOS reads, from the real package file, and the fallback;
+- `tests/test_outputs.py`: "Send the plan to": the goal rules, EOS directly against a fake EOS (only differences written, another writer, unreachable, presence, fallback), Energiezentrale with fake entities (goal list, refused value), and the settings.
+
+`py tools/fake_eos.py` is a fake EOS with one car for trying "EOS directly" in a development Home Assistant (reached from its container at `http://host.docker.internal:8599`).
 
 The card is tested by hand, see `CLAUDE.md`. Installing in production: `INSTALL-PRODUCTION.md`.

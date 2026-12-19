@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 DOMAIN = "eos_car_planner"
-VERSION = "0.4.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+VERSION = "0.5.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
@@ -13,6 +13,30 @@ CONF_AUTO_RAISE = "auto_raise"
 CONF_COUNTRY = "country"
 CONF_REGION = "region"
 CONF_INITIALIZED = "initialized"
+
+# Where the plan goes. "sensors": only the sensors (the EOS package reads them; nothing is written anywhere).
+CONF_OUTPUT = "output"
+OUTPUT_SENSORS = "sensors"
+OUTPUT_EOS = "eos"
+OUTPUT_EZ = "energiezentrale"
+OUTPUTS = [OUTPUT_SENSORS, OUTPUT_EOS, OUTPUT_EZ]
+CONF_EOS_URL = "eos_url"
+CONF_EOS_CAR = "eos_car"
+CONF_MIN_LEVEL = "min_level"
+CONF_FALLBACK_TIME = "fallback_time"
+CONF_ARRIVAL_TIME = "arrival_time"
+CONF_HOME_ENTITY = "home_entity"
+CONF_PLUGGED_ENTITY = "plugged_entity"
+CONF_EZ_SCHEDULE = "ez_schedule_entity"
+CONF_EZ_DEPARTURE = "ez_departure_entity"
+CONF_EZ_LEVEL = "ez_level_entity"
+EZ_DOMAIN = "eos_energiezentrale"
+# their unique ids end with these keys
+EZ_KEYS = {CONF_EZ_SCHEDULE: "schedule", CONF_EZ_DEPARTURE: "departure", CONF_EZ_LEVEL: "target_soc"}
+
+DEFAULT_MIN_LEVEL = 30.0
+DEFAULT_FALLBACK_TIME = "07:00:00"
+DEFAULT_ARRIVAL_TIME = "18:00:00"
 
 FALLBACK_LEVEL = 80.0
 

@@ -11,7 +11,8 @@
           "max_level_entity": "Höchster Ladestand des Planers",
           "warn": "Warnen, wenn eine Fahrt mehr braucht als die Grenze",
           "auto_raise": "Grenze automatisch anheben",
-          "country": "Land für Feiertage"
+          "country": "Land für Feiertage",
+          "output": "Plan senden an"
         },
         "data_description": {
           "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
@@ -19,7 +20,8 @@
           "max_level_entity": "Der höchste Ladestand, den dein Energieplaner (EOS) für das Auto nutzt, falls es einen gibt. Die niedrigere der beiden Grenzen zählt, daher werden beide zusammen angehoben und zurückgesetzt.",
           "warn": "Wenn du das ausschaltest und die Grenze nicht automatisch angehoben wird, startet eine Fahrt, die mehr als die Grenze braucht, ohne Warnung mit zu wenig Ladung. Die Liste zeigt weiterhin den nötigen und den erreichbaren Ladestand. Fehler werden immer angezeigt.",
           "auto_raise": "Für jede Fahrt, die mehr braucht, ohne Häkchen in der Fahrt. Die Grenzen werden frühestens 36 Stunden vor der Abfahrt und erst nach dem Start der Fahrt davor angehoben und zur geplanten Abfahrt zurückgesetzt. Braucht die Ladegrenze des Autos. Eine von Hand geänderte Grenze bleibt, wie sie ist.",
-          "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt."
+          "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt.",
+          "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen."
         }
       },
       "region": {
@@ -28,6 +30,44 @@
         "data": {
           "region": "Region"
         }
+      },
+      "eos": {
+        "title": "Plan an EOS senden",
+        "description": "Der Planer schreibt jede Minute vier Werte des Autos in EOS, wenn sie abweichen: kleinster und größter Ladestand, Abfahrt und ab wann geladen werden darf. Entferne diese vier aus dem Home-Assistant-Adapter von EOS (`config_entity_ids`) und lass dieses Auto nicht von der Energiezentrale verwalten, sonst überschreiben sie sich gegenseitig. Autos in EOS: {cars}",
+        "data": {
+          "eos_url": "EOS-Adresse",
+          "eos_car": "Auto in EOS",
+          "min_level": "Mindest-Ladestand",
+          "fallback_time": "Ersatz-Abfahrt",
+          "arrival_time": "Übliche Rückkehr",
+          "home_entity": "Auto zu Hause",
+          "plugged_entity": "Auto eingesteckt"
+        },
+        "data_description": {
+          "eos_url": "Zum Beispiel http://localhost:8503 oder die Adresse der EOS-App in Home Assistant.",
+          "eos_car": "Die Geräte-ID des Autos in EOS. Leer: das einzige Auto in EOS.",
+          "min_level": "Gilt immer, auch ohne Fahrt in den nächsten 36 Stunden.",
+          "fallback_time": "Wenn die Fahrten verloren sind, bekommt EOS jeden Tag zu dieser Zeit eine Abfahrt mit dem Standard-Ladestand, damit das Auto trotzdem lädt.",
+          "arrival_time": "Ist das Auto auf einer Fahrt ohne Rückkehrzeit, darf es ab dieser Uhrzeit laden.",
+          "home_entity": "Optional. Ein Device-Tracker oder eine Person (home) oder ein Binärsensor (an). Das Auto darf sofort laden, solange es zu Hause oder eingesteckt ist. Ohne beide Entitäten darf es immer.",
+          "plugged_entity": "Optional. Ein Binärsensor (an) oder ein Sensor über 0, z. B. der Kabelstatus der Wallbox."
+        }
+      },
+      "energiezentrale": {
+        "title": "Plan an die EOS Energiezentrale senden",
+        "description": "Der Planer setzt das einzelne Ladeziel der Energiezentrale: Zeitplan „einmalig“, die nächste Abfahrt und den nötigen Ladestand; „aus“ ohne Fahrt. Das geht nur, solange in der Autoansicht der Energiezentrale keine Liste von Ladezielen gespeichert ist: Dann sind diese Entitäten nicht verfügbar. Die Energiezentrale nutzt diesen Ladestand auch fürs Schnellladen.",
+        "data": {
+          "ez_schedule_entity": "Abfahrtsplanung",
+          "ez_departure_entity": "Einmalige Abfahrt",
+          "ez_level_entity": "Ziel-Ladestand",
+          "fallback_time": "Ersatz-Abfahrt"
+        },
+        "data_description": {
+          "ez_schedule_entity": "Die Auswahl „Abfahrtsplanung“ der Energiezentrale.",
+          "ez_departure_entity": "Der Text „Einmalige Abfahrt“ der Energiezentrale.",
+          "ez_level_entity": "Die Zahl „Ziel-SoC“ der Energiezentrale.",
+          "fallback_time": "Wenn die Fahrten verloren sind, gilt jeden Tag diese Zeit mit dem Standard-Ladestand, damit das Auto trotzdem lädt."
+        }
       }
     },
     "abort": {
@@ -35,7 +75,11 @@
     },
     "error": {
       "car_limit_needed": "Wähle zuerst die Ladegrenze des Autos, oder schalte das aus.",
-      "region_needed": "Bitte eine Region wählen oder \"Nur bundesweite Feiertage\"."
+      "region_needed": "Bitte eine Region wählen oder \"Nur bundesweite Feiertage\".",
+      "cannot_connect": "EOS ist unter dieser Adresse nicht erreichbar.",
+      "car_not_found": "EOS hat kein Auto mit dieser ID.",
+      "no_car": "EOS hat kein Auto. Lege das Auto zuerst in EOS an.",
+      "entity_missing": "Diese Entität gibt es nicht."
     }
   },
   "options": {
@@ -48,7 +92,8 @@
           "max_level_entity": "Höchster Ladestand des Planers",
           "warn": "Warnen, wenn eine Fahrt mehr braucht als die Grenze",
           "auto_raise": "Grenze automatisch anheben",
-          "country": "Land für Feiertage"
+          "country": "Land für Feiertage",
+          "output": "Plan senden an"
         },
         "data_description": {
           "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
@@ -56,7 +101,8 @@
           "max_level_entity": "Der höchste Ladestand, den dein Energieplaner (EOS) für das Auto nutzt, falls es einen gibt. Die niedrigere der beiden Grenzen zählt, daher werden beide zusammen angehoben und zurückgesetzt.",
           "warn": "Wenn du das ausschaltest und die Grenze nicht automatisch angehoben wird, startet eine Fahrt, die mehr als die Grenze braucht, ohne Warnung mit zu wenig Ladung. Die Liste zeigt weiterhin den nötigen und den erreichbaren Ladestand. Fehler werden immer angezeigt.",
           "auto_raise": "Für jede Fahrt, die mehr braucht, ohne Häkchen in der Fahrt. Die Grenzen werden frühestens 36 Stunden vor der Abfahrt und erst nach dem Start der Fahrt davor angehoben und zur geplanten Abfahrt zurückgesetzt. Braucht die Ladegrenze des Autos. Eine von Hand geänderte Grenze bleibt, wie sie ist.",
-          "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt."
+          "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt.",
+          "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen."
         }
       },
       "region": {
@@ -65,11 +111,53 @@
         "data": {
           "region": "Region"
         }
+      },
+      "eos": {
+        "title": "Plan an EOS senden",
+        "description": "Der Planer schreibt jede Minute vier Werte des Autos in EOS, wenn sie abweichen: kleinster und größter Ladestand, Abfahrt und ab wann geladen werden darf. Entferne diese vier aus dem Home-Assistant-Adapter von EOS (`config_entity_ids`) und lass dieses Auto nicht von der Energiezentrale verwalten, sonst überschreiben sie sich gegenseitig. Autos in EOS: {cars}",
+        "data": {
+          "eos_url": "EOS-Adresse",
+          "eos_car": "Auto in EOS",
+          "min_level": "Mindest-Ladestand",
+          "fallback_time": "Ersatz-Abfahrt",
+          "arrival_time": "Übliche Rückkehr",
+          "home_entity": "Auto zu Hause",
+          "plugged_entity": "Auto eingesteckt"
+        },
+        "data_description": {
+          "eos_url": "Zum Beispiel http://localhost:8503 oder die Adresse der EOS-App in Home Assistant.",
+          "eos_car": "Die Geräte-ID des Autos in EOS. Leer: das einzige Auto in EOS.",
+          "min_level": "Gilt immer, auch ohne Fahrt in den nächsten 36 Stunden.",
+          "fallback_time": "Wenn die Fahrten verloren sind, bekommt EOS jeden Tag zu dieser Zeit eine Abfahrt mit dem Standard-Ladestand, damit das Auto trotzdem lädt.",
+          "arrival_time": "Ist das Auto auf einer Fahrt ohne Rückkehrzeit, darf es ab dieser Uhrzeit laden.",
+          "home_entity": "Optional. Ein Device-Tracker oder eine Person (home) oder ein Binärsensor (an). Das Auto darf sofort laden, solange es zu Hause oder eingesteckt ist. Ohne beide Entitäten darf es immer.",
+          "plugged_entity": "Optional. Ein Binärsensor (an) oder ein Sensor über 0, z. B. der Kabelstatus der Wallbox."
+        }
+      },
+      "energiezentrale": {
+        "title": "Plan an die EOS Energiezentrale senden",
+        "description": "Der Planer setzt das einzelne Ladeziel der Energiezentrale: Zeitplan „einmalig“, die nächste Abfahrt und den nötigen Ladestand; „aus“ ohne Fahrt. Das geht nur, solange in der Autoansicht der Energiezentrale keine Liste von Ladezielen gespeichert ist: Dann sind diese Entitäten nicht verfügbar. Die Energiezentrale nutzt diesen Ladestand auch fürs Schnellladen.",
+        "data": {
+          "ez_schedule_entity": "Abfahrtsplanung",
+          "ez_departure_entity": "Einmalige Abfahrt",
+          "ez_level_entity": "Ziel-Ladestand",
+          "fallback_time": "Ersatz-Abfahrt"
+        },
+        "data_description": {
+          "ez_schedule_entity": "Die Auswahl „Abfahrtsplanung“ der Energiezentrale.",
+          "ez_departure_entity": "Der Text „Einmalige Abfahrt“ der Energiezentrale.",
+          "ez_level_entity": "Die Zahl „Ziel-SoC“ der Energiezentrale.",
+          "fallback_time": "Wenn die Fahrten verloren sind, gilt jeden Tag diese Zeit mit dem Standard-Ladestand, damit das Auto trotzdem lädt."
+        }
       }
     },
     "error": {
       "car_limit_needed": "Wähle zuerst die Ladegrenze des Autos, oder schalte das aus.",
-      "region_needed": "Bitte eine Region wählen oder \"Nur bundesweite Feiertage\"."
+      "region_needed": "Bitte eine Region wählen oder \"Nur bundesweite Feiertage\".",
+      "cannot_connect": "EOS ist unter dieser Adresse nicht erreichbar.",
+      "car_not_found": "EOS hat kein Auto mit dieser ID.",
+      "no_car": "EOS hat kein Auto. Lege das Auto zuerst in EOS an.",
+      "entity_missing": "Diese Entität gibt es nicht."
     }
   },
   "entity": {
@@ -92,6 +180,16 @@
       },
       "expected_return": {
         "name": "Erwartete Rückkehr"
+      },
+      "delivery": {
+        "name": "Plan-Übergabe",
+        "state": {
+          "waiting": "Wartet",
+          "ok": "Übergeben",
+          "failed": "Fehlgeschlagen",
+          "conflict": "Angehalten: etwas anderes ändert das Ziel",
+          "goal_list": "Angehalten: Zielliste in der Energiezentrale"
+        }
       }
     }
   },
@@ -107,6 +205,35 @@
     "restore_failed": {
       "title": "Die Ladegrenze konnte nicht zurückgesetzt werden",
       "description": "\"{name}\" konnte nach einer Fahrt nicht auf {value} % zurückgesetzt werden. Der Planer versucht es alle 5 Minuten weiter. Du kannst sie auch von Hand setzen."
+    },
+    "delivery_failed_eos": {
+      "title": "Das Ladeziel erreicht EOS nicht",
+      "description": "Seit 15 Minuten kann der Planer das Ziel des Autos nicht in EOS schreiben ({detail}). EOS plant mit den alten Werten. Prüfe, ob EOS läuft und ob Adresse und Auto in den Einstellungen des Planers stimmen."
+    },
+    "delivery_failed_energiezentrale": {
+      "title": "Das Ladeziel erreicht die Energiezentrale nicht",
+      "description": "Seit 15 Minuten kann der Planer das Ziel der Energiezentrale nicht setzen ({detail}). Prüfe die drei Entitäten in den Einstellungen des Planers."
+    },
+    "delivery_conflict_eos": {
+      "title": "Etwas anderes ändert das Ziel des Autos in EOS",
+      "description": "Der Planer hat das Ziel des Autos in EOS geschrieben, und es wurde innerhalb einer Stunde dreimal zurückgeändert. Wahrscheinlich liest der Home-Assistant-Adapter von EOS noch die Werte des Autos, oder die Energiezentrale verwaltet das Auto. Der Planer schreibt nicht mehr. Entferne den anderen Schreiber und lade EOS Car Planner neu."
+    },
+    "delivery_conflict_energiezentrale": {
+      "title": "Etwas anderes ändert das Ziel der Energiezentrale",
+      "description": "Der Planer hat das Ziel der Energiezentrale gesetzt, und es wurde innerhalb einer Stunde dreimal zurückgeändert, z. B. von einer Automation oder von Hand. Der Planer hat angehalten. Entferne den anderen Schreiber und lade EOS Car Planner neu."
+    },
+    "energiezentrale_goal_list": {
+      "title": "Die Energiezentrale nutzt eine Liste von Ladezielen",
+      "description": "Das einzelne Ladeziel der Energiezentrale ist nicht verfügbar, wahrscheinlich weil in ihrer Autoansicht eine Liste von Ladezielen gespeichert wurde. Der Planer kann seine Fahrten erst senden, wenn die Liste dort entfernt ist. Bis dahin lädt EOS für die Ziele in der Liste der Energiezentrale."
+    }
+  },
+  "selector": {
+    "output": {
+      "options": {
+        "sensors": "Home-Assistant-Sensoren (nichts wird geschrieben)",
+        "eos": "EOS direkt",
+        "energiezentrale": "EOS Energiezentrale"
+      }
     }
   }
 }
