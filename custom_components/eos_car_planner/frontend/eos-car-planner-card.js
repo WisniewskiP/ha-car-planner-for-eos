@@ -70,6 +70,7 @@ const TEXT = {
     deleteSingle: (name, d) => `Cancel “${name}” on ${d}? It is removed from the list.`,
     name: "Name", namePlaceholder: "e.g. Office", date: "Departure date", firstDay: "First day", time: "Time",
     hasReturn: "Return known", returnDate: "Return date", returnTime: "Return time", daysLater: "Days later",
+    length: "Trip length", lengthLabel: (m) => (m % 1440 === 0 ? `${m / 1440} ${m === 1440 ? "day" : "days"}` : m % 60 === 0 ? `${m / 60} h` : `${m} min`),
     level: "Charge level at departure (%)", levelHint: (d) => `Empty = default (${d} %)`,
     repeat: "Repeat", never: "Does not repeat", rDaily: "Every day", rWeekdays: "Weekdays (Mon–Fri)", rWeekly: "Weekly on …",
     endDate: "Last day (empty = no end)",
@@ -143,6 +144,7 @@ const TEXT = {
     deleteSingle: (name, d) => `„${name}“ am ${d} absagen? Die Fahrt wird aus der Liste entfernt.`,
     name: "Name", namePlaceholder: "z. B. Büro", date: "Abfahrt am", firstDay: "Erster Tag", time: "Uhrzeit",
     hasReturn: "Rückkehr bekannt", returnDate: "Rückkehr am", returnTime: "Rückkehr um", daysLater: "Tage später",
+    length: "Dauer der Fahrt", lengthLabel: (m) => (m % 1440 === 0 ? `${m / 1440} ${m === 1440 ? "Tag" : "Tage"}` : m % 60 === 0 ? `${m / 60} h` : `${m} min`),
     level: "Ladestand bei Abfahrt (%)", levelHint: (d) => `Leer = Standard (${d} %)`,
     repeat: "Wiederholung", never: "Keine", rDaily: "Jeden Tag", rWeekdays: "Werktags (Mo–Fr)", rWeekly: "Wöchentlich am …",
     endDate: "Letzter Tag (leer = ohne Ende)",
@@ -219,6 +221,9 @@ const STYLE = `
   .row label { flex: 1; min-width: 0; }
   .weekdays { display: flex; gap: 4px; margin-bottom: 12px; }
   .weekdays button { flex: 1; padding: 6px 0; min-width: 0; }
+  .presets { display: flex; flex-wrap: wrap; gap: 4px; margin: -4px 0 12px; }
+  .presets button { flex: 1 0 auto; padding: 6px 10px; }
+  .presets-label { display: block; margin-bottom: 8px; }
   .hint { font-size: .9em; color: var(--secondary-text-color); margin: -6px 0 12px; }
   .choices { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
   .choices button { min-height: 44px; }
@@ -727,11 +732,15 @@ class EosCarPlannerCard extends HTMLElement {
       <label>${t.name}<input name="name" maxlength="80" autocomplete="off" placeholder="${t.namePlaceholder}" value="${escapeHtml(trip.name)}"></label>
       <div class="row"><label><span data-date-label></span><input type="date" name="date" value="${depDate}"></label>
         <label>${t.time}<input type="time" name="time" value="${depTime}"></label></div>
+      ${(data.length_presets || []).length ? `<span class="presets-label">${t.length}</span><div class="presets" data-length-presets>${data.length_presets
+        .map((m) => `<button type="button" data-length="${m}">${t.lengthLabel(m)}</button>`).join("")}</div>` : ""}
       <label class="check"><input type="checkbox" name="hasReturn" ${trip.return ? "checked" : ""}>${t.hasReturn}</label>
       <div class="row" data-return><label data-return-date>${t.returnDate}<input type="date" name="returnDate" value="${retDate}"></label>
         <label>${t.returnTime}<input type="time" name="returnTime" value="${retTime}"></label>
         <label data-return-days>${t.daysLater}<input type="number" name="returnDays" min="0" max="60" value="${daysApart(depDate, retDate)}"></label></div>
       <label>${t.level}<input type="number" name="level" min="1" max="100" inputmode="numeric" placeholder="${round(data.default_level)}" value="${level}"></label>
+      ${(data.level_presets || []).length ? `<div class="presets" data-level-presets>${data.level_presets
+        .map((p) => `<button type="button" data-level="${p}">${p} %</button>`).join("")}</div>` : ""}
       <div class="hint">${t.levelHint(round(data.default_level))}</div>
       <div data-raise hidden><label class="check"><input type="checkbox" name="raiseLimit" ${trip.raise_limit ? "checked" : ""}>${t.raiseBox}</label>
         <div class="hint">${t.raiseHint}</div></div>
@@ -753,6 +762,32 @@ class EosCarPlannerCard extends HTMLElement {
     let daysChosen = trip.days.length > 0;
     let lastDate = depDate;
 
+    const minutesOf = (time) => {
+      const [h, m] = (time || "").split(":").map(Number);
+      return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
+    };
+    /** How long the trip lasts as entered, in minutes of wall-clock time; null without a return. */
+    const tripMinutes = () => {
+      if (!field("hasReturn").checked) return null;
+      const recurring = canRepeat && field("repeat").value !== "never";
+      const start = minutesOf(field("time").value), end = minutesOf(field("returnTime").value);
+      const days = recurring ? round(field("returnDays").value) || 0 : field("returnDate").value && field("date").value
+        ? daysApart(field("date").value, field("returnDate").value) : null;
+      return start === null || end === null || days === null ? null : days * 1440 + end - start;
+    };
+    /** A length button: the return is the departure plus this much wall-clock time. */
+    const setLength = (minutes) => {
+      const start = minutesOf(field("time").value);
+      if (start === null || !field("date").value) return;
+      const total = start + minutes;
+      const days = Math.floor(total / 1440), rest = total % 1440;
+      field("hasReturn").checked = true;
+      field("returnTime").value = `${String(Math.floor(rest / 60)).padStart(2, "0")}:${String(rest % 60).padStart(2, "0")}`;
+      field("returnDate").value = addDays(field("date").value, days);
+      field("returnDays").value = days;
+      update();
+    };
+
     const update = () => {
       const recurring = canRepeat && field("repeat").value !== "never";
       form.querySelector("[data-date-label]").textContent = recurring ? t.firstDay : t.date;
@@ -764,6 +799,17 @@ class EosCarPlannerCard extends HTMLElement {
       form.querySelector("[data-skip]").hidden = !recurring;
       for (const b of form.querySelectorAll("[data-day]")) {
         const on = days.has(Number(b.dataset.day));
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on);
+      }
+      for (const b of form.querySelectorAll("[data-level]")) {
+        const on = field("level").value !== "" && Number(field("level").value) === Number(b.dataset.level);
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on);
+      }
+      const length = tripMinutes();
+      for (const b of form.querySelectorAll("[data-length]")) {
+        const on = length === Number(b.dataset.length);
         b.classList.toggle("on", on);
         b.setAttribute("aria-pressed", on);
       }
@@ -795,6 +841,13 @@ class EosCarPlannerCard extends HTMLElement {
     });
     for (const name of ["hasReturn", "repeat", "raiseLimit"]) field(name).addEventListener("change", update);
     field("level").addEventListener("input", update);
+    for (const name of ["time", "returnTime", "returnDays", "returnDate"]) field(name).addEventListener("change", update);
+    for (const b of form.querySelectorAll("[data-level]"))
+      b.addEventListener("click", () => {
+        field("level").value = b.dataset.level;
+        update();
+      });
+    for (const b of form.querySelectorAll("[data-length]")) b.addEventListener("click", () => setLength(Number(b.dataset.length)));
     for (const b of form.querySelectorAll("[data-day]"))
       b.addEventListener("click", () => {
         const day = Number(b.dataset.day);

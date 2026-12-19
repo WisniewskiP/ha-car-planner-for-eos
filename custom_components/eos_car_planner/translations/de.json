@@ -12,6 +12,8 @@
           "warn": "Warnen, wenn eine Fahrt mehr braucht als die Grenze",
           "auto_raise": "Grenze automatisch anheben",
           "country": "Land für Feiertage",
+          "level_presets": "Schaltflächen für den Ladestand",
+          "length_presets": "Schaltflächen für die Fahrtdauer",
           "output": "Plan senden an"
         },
         "data_description": {
@@ -21,6 +23,8 @@
           "warn": "Wenn du das ausschaltest und die Grenze nicht automatisch angehoben wird, startet eine Fahrt, die mehr als die Grenze braucht, ohne Warnung mit zu wenig Ladung. Die Liste zeigt weiterhin den nötigen und den erreichbaren Ladestand. Fehler werden immer angezeigt.",
           "auto_raise": "Für jede Fahrt, die mehr braucht, ohne Häkchen in der Fahrt. Die Grenzen werden frühestens 36 Stunden vor der Abfahrt und erst nach dem Start der Fahrt davor angehoben und zur geplanten Abfahrt zurückgesetzt. Braucht die Ladegrenze des Autos. Eine von Hand geänderte Grenze bleibt, wie sie ist.",
           "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt.",
+          "level_presets": "Schnellauswahl für den Ladestand einer Fahrt, in %, mit Kommas getrennt, z. B. 60, 70, 80. Leer: keine Schaltflächen.",
+          "length_presets": "Schnellauswahl, wie lange eine Fahrt dauert; setzt die Rückkehr. Mit Kommas getrennt, mit m, h oder d, z. B. 2h, 4h, 1d. Leer: keine Schaltflächen.",
           "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen."
         }
       },
@@ -79,7 +83,9 @@
       "cannot_connect": "EOS ist unter dieser Adresse nicht erreichbar.",
       "car_not_found": "EOS hat kein Auto mit dieser ID.",
       "no_car": "EOS hat kein Auto. Lege das Auto zuerst in EOS an.",
-      "entity_missing": "Diese Entität gibt es nicht."
+      "entity_missing": "Diese Entität gibt es nicht.",
+      "invalid_level_presets": "Ganze Zahlen von 1 bis 100, mit Kommas getrennt, höchstens 8.",
+      "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage."
     }
   },
   "options": {
@@ -93,6 +99,8 @@
           "warn": "Warnen, wenn eine Fahrt mehr braucht als die Grenze",
           "auto_raise": "Grenze automatisch anheben",
           "country": "Land für Feiertage",
+          "level_presets": "Schaltflächen für den Ladestand",
+          "length_presets": "Schaltflächen für die Fahrtdauer",
           "output": "Plan senden an"
         },
         "data_description": {
@@ -102,6 +110,8 @@
           "warn": "Wenn du das ausschaltest und die Grenze nicht automatisch angehoben wird, startet eine Fahrt, die mehr als die Grenze braucht, ohne Warnung mit zu wenig Ladung. Die Liste zeigt weiterhin den nötigen und den erreichbaren Ladestand. Fehler werden immer angezeigt.",
           "auto_raise": "Für jede Fahrt, die mehr braucht, ohne Häkchen in der Fahrt. Die Grenzen werden frühestens 36 Stunden vor der Abfahrt und erst nach dem Start der Fahrt davor angehoben und zur geplanten Abfahrt zurückgesetzt. Braucht die Ladegrenze des Autos. Eine von Hand geänderte Grenze bleibt, wie sie ist.",
           "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt.",
+          "level_presets": "Schnellauswahl für den Ladestand einer Fahrt, in %, mit Kommas getrennt, z. B. 60, 70, 80. Leer: keine Schaltflächen.",
+          "length_presets": "Schnellauswahl, wie lange eine Fahrt dauert; setzt die Rückkehr. Mit Kommas getrennt, mit m, h oder d, z. B. 2h, 4h, 1d. Leer: keine Schaltflächen.",
           "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen."
         }
       },
@@ -157,7 +167,9 @@
       "cannot_connect": "EOS ist unter dieser Adresse nicht erreichbar.",
       "car_not_found": "EOS hat kein Auto mit dieser ID.",
       "no_car": "EOS hat kein Auto. Lege das Auto zuerst in EOS an.",
-      "entity_missing": "Diese Entität gibt es nicht."
+      "entity_missing": "Diese Entität gibt es nicht.",
+      "invalid_level_presets": "Ganze Zahlen von 1 bis 100, mit Kommas getrennt, höchstens 8.",
+      "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage."
     }
   },
   "entity": {

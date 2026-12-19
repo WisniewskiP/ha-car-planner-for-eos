@@ -29,6 +29,8 @@ from .const import (
     CONF_FALLBACK_TIME,
     CONF_HOME_ENTITY,
     CONF_INITIALIZED,
+    CONF_LENGTH_PRESETS,
+    CONF_LEVEL_PRESETS,
     CONF_MAX_LEVEL_ENTITY,
     CONF_MIN_LEVEL,
     CONF_OUTPUT,
@@ -37,6 +39,8 @@ from .const import (
     CONF_WARN,
     DEFAULT_ARRIVAL_TIME,
     DEFAULT_FALLBACK_TIME,
+    DEFAULT_LENGTH_PRESETS,
+    DEFAULT_LEVEL_PRESETS,
     DEFAULT_MIN_LEVEL,
     DOMAIN,
     FALLBACK_LEVEL,
@@ -55,6 +59,7 @@ from .const import (
 from .goal import Settings
 from .limits import LimitControl
 from .model import Holiday, Occurrence, Plan, Trip, TripBook, make_plan, no_holiday
+from .presets import parse_lengths, parse_levels
 from .outputs import ISSUE_CONFLICT, ISSUE_FAILED, ISSUE_GOAL_LIST, EosSender, EzSender, Sender
 from .public_holidays import PublicHolidays
 
@@ -187,6 +192,29 @@ class TripManager:
         """The car's limit and the planner's own maximum; the lower one counts."""
         both = (self.car_limit_entity, self._option(CONF_MAX_LEVEL_ENTITY))
         return list(dict.fromkeys(e for e in both if e))
+
+    @property
+    def level_presets(self) -> list[int]:
+        """Buttons for the charge level in the trip dialog."""
+        try:
+            return parse_levels(self._option_or(CONF_LEVEL_PRESETS, DEFAULT_LEVEL_PRESETS))
+        except ValueError:  # the settings refuse it; only an old or edited entry gets here
+            return parse_levels(DEFAULT_LEVEL_PRESETS)
+
+    @property
+    def length_presets(self) -> list[int]:
+        """Buttons for the trip length in the trip dialog, in minutes."""
+        try:
+            return parse_lengths(self._option_or(CONF_LENGTH_PRESETS, DEFAULT_LENGTH_PRESETS))
+        except ValueError:
+            return parse_lengths(DEFAULT_LENGTH_PRESETS)
+
+    def _option_or(self, key: str, default: str) -> str:
+        """An emptied field stays empty (no buttons); a missing one gets the default."""
+        for settings in (self.entry.options, self.entry.data):
+            if key in settings:
+                return settings[key] or ""
+        return default
 
     @property
     def output(self) -> str:

@@ -12,6 +12,8 @@
           "warn": "Show a warning when a trip needs more than the limit",
           "auto_raise": "Raise the limit automatically",
           "country": "Country for public holidays",
+          "level_presets": "Charge level buttons",
+          "length_presets": "Trip length buttons",
           "output": "Send the plan to"
         },
         "data_description": {
@@ -21,6 +23,8 @@
           "warn": "If you turn this off and do not raise the limit automatically, a trip that needs more than the limit leaves with too little charge, without a warning. The list still shows the needed and the reachable level. Failures are always shown.",
           "auto_raise": "For every trip that needs more, without ticking it in the trip. The limits are raised at most 36 hours before departure and after the trip before it has left, and set back at the planned departure. Needs the car's charge limit. A limit you change by hand is left alone.",
           "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next.",
+          "level_presets": "Quick choices for a trip's charge level, in %, separated by commas, e.g. 60, 70, 80. Empty: no buttons.",
+          "length_presets": "Quick choices for how long a trip lasts; they set the return. Separated by commas, with m, h or d, e.g. 2h, 4h, 1d. Empty: no buttons.",
           "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car."
         }
       },
@@ -79,7 +83,9 @@
       "cannot_connect": "EOS cannot be reached at this address.",
       "car_not_found": "EOS has no car with this id.",
       "no_car": "EOS has no car. Add the car in EOS first.",
-      "entity_missing": "This entity does not exist."
+      "entity_missing": "This entity does not exist.",
+      "invalid_level_presets": "Use whole numbers from 1 to 100, separated by commas, at most 8.",
+      "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days."
     }
   },
   "options": {
@@ -93,6 +99,8 @@
           "warn": "Show a warning when a trip needs more than the limit",
           "auto_raise": "Raise the limit automatically",
           "country": "Country for public holidays",
+          "level_presets": "Charge level buttons",
+          "length_presets": "Trip length buttons",
           "output": "Send the plan to"
         },
         "data_description": {
@@ -102,6 +110,8 @@
           "warn": "If you turn this off and do not raise the limit automatically, a trip that needs more than the limit leaves with too little charge, without a warning. The list still shows the needed and the reachable level. Failures are always shown.",
           "auto_raise": "For every trip that needs more, without ticking it in the trip. The limits are raised at most 36 hours before departure and after the trip before it has left, and set back at the planned departure. Needs the car's charge limit. A limit you change by hand is left alone.",
           "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next.",
+          "level_presets": "Quick choices for a trip's charge level, in %, separated by commas, e.g. 60, 70, 80. Empty: no buttons.",
+          "length_presets": "Quick choices for how long a trip lasts; they set the return. Separated by commas, with m, h or d, e.g. 2h, 4h, 1d. Empty: no buttons.",
           "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car."
         }
       },
@@ -157,7 +167,9 @@
       "cannot_connect": "EOS cannot be reached at this address.",
       "car_not_found": "EOS has no car with this id.",
       "no_car": "EOS has no car. Add the car in EOS first.",
-      "entity_missing": "This entity does not exist."
+      "entity_missing": "This entity does not exist.",
+      "invalid_level_presets": "Use whole numbers from 1 to 100, separated by commas, at most 8.",
+      "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days."
     }
   },
   "entity": {

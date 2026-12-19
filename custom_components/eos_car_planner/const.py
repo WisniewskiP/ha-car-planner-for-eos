@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 DOMAIN = "eos_car_planner"
-VERSION = "0.5.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+VERSION = "0.6.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
@@ -35,6 +35,10 @@ EZ_DOMAIN = "eos_energiezentrale"
 EZ_KEYS = {CONF_EZ_SCHEDULE: "schedule", CONF_EZ_DEPARTURE: "departure", CONF_EZ_LEVEL: "target_soc"}
 
 DEFAULT_MIN_LEVEL = 30.0
+CONF_LEVEL_PRESETS = "level_presets"
+CONF_LENGTH_PRESETS = "length_presets"
+DEFAULT_LEVEL_PRESETS = "60, 70, 80"
+DEFAULT_LENGTH_PRESETS = "2h, 4h, 1d"
 DEFAULT_FALLBACK_TIME = "07:00:00"
 DEFAULT_ARRIVAL_TIME = "18:00:00"
 

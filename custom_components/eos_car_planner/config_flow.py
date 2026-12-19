@@ -42,6 +42,8 @@ from .const import (
     CONF_EZ_SCHEDULE,
     CONF_FALLBACK_TIME,
     CONF_HOME_ENTITY,
+    CONF_LENGTH_PRESETS,
+    CONF_LEVEL_PRESETS,
     CONF_MAX_LEVEL_ENTITY,
     CONF_MIN_LEVEL,
     CONF_OUTPUT,
@@ -50,6 +52,8 @@ from .const import (
     CONF_WARN,
     DEFAULT_ARRIVAL_TIME,
     DEFAULT_FALLBACK_TIME,
+    DEFAULT_LENGTH_PRESETS,
+    DEFAULT_LEVEL_PRESETS,
     DEFAULT_MIN_LEVEL,
     DOMAIN,
     EZ_DOMAIN,
@@ -59,11 +63,16 @@ from .const import (
     OUTPUT_SENSORS,
     OUTPUTS,
 )
+from .presets import parse_lengths, parse_levels
 from .public_holidays import NATIONWIDE, countries, regions
 
 READABLE = EntitySelector(EntitySelectorConfig(domain=["input_number", "number", "sensor"]))
 SETTABLE = EntitySelector(EntitySelectorConfig(domain=["input_number", "number"]))
-CLEARABLE = (CONF_DEFAULT_LEVEL_ENTITY, CONF_CAR_LIMIT_ENTITY, CONF_MAX_LEVEL_ENTITY, CONF_COUNTRY)
+CLEARABLE = (
+    CONF_DEFAULT_LEVEL_ENTITY, CONF_CAR_LIMIT_ENTITY, CONF_MAX_LEVEL_ENTITY, CONF_COUNTRY,
+    CONF_LEVEL_PRESETS, CONF_LENGTH_PRESETS,
+)
+PRESETS = {CONF_LEVEL_PRESETS: DEFAULT_LEVEL_PRESETS, CONF_LENGTH_PRESETS: DEFAULT_LENGTH_PRESETS}
 CLEARABLE_EOS = (CONF_EOS_CAR, CONF_HOME_ENTITY, CONF_PLUGGED_ENTITY)
 SCHEMA = vol.Schema(
     {
@@ -73,6 +82,9 @@ SCHEMA = vol.Schema(
         vol.Required(CONF_WARN, default=True): BooleanSelector(),
         vol.Required(CONF_AUTO_RAISE, default=False): BooleanSelector(),
         vol.Optional(CONF_COUNTRY): CountrySelector(CountrySelectorConfig(countries=countries())),
+        # no default: an emptied field means "no buttons"
+        vol.Optional(CONF_LEVEL_PRESETS): TextSelector(),
+        vol.Optional(CONF_LENGTH_PRESETS): TextSelector(),
         vol.Required(CONF_OUTPUT, default=OUTPUT_SENSORS): SelectSelector(
             SelectSelectorConfig(options=OUTPUTS, translation_key=CONF_OUTPUT, mode=SelectSelectorMode.LIST)
         ),
@@ -105,9 +117,20 @@ EZ_SCHEMA = vol.Schema(
 
 
 def _errors(user_input: dict[str, Any] | None) -> dict[str, str]:
-    if user_input and user_input[CONF_AUTO_RAISE] and not user_input.get(CONF_CAR_LIMIT_ENTITY):
-        return {CONF_AUTO_RAISE: "car_limit_needed"}
-    return {}
+    errors: dict[str, str] = {}
+    if not user_input:
+        return errors
+    if user_input[CONF_AUTO_RAISE] and not user_input.get(CONF_CAR_LIMIT_ENTITY):
+        errors[CONF_AUTO_RAISE] = "car_limit_needed"
+    for key, parse, error in (
+        (CONF_LEVEL_PRESETS, parse_levels, "invalid_level_presets"),
+        (CONF_LENGTH_PRESETS, parse_lengths, "invalid_length_presets"),
+    ):
+        try:
+            parse(user_input.get(key))
+        except ValueError:
+            errors[key] = error
+    return errors
 
 
 async def _region_schema(hass: HomeAssistant, country: str | None) -> vol.Schema | None:
@@ -240,11 +263,13 @@ class EosCarPlannerConfigFlow(_OutputSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors = _errors(user_input)
         if user_input is not None and not errors:
-            self._settings = {CONF_COUNTRY: None, **user_input}
+            self._settings = {CONF_COUNTRY: None, CONF_LEVEL_PRESETS: "", CONF_LENGTH_PRESETS: "", **user_input}
             return await self._async_next_step()
         return self.async_show_form(
             step_id="user",
-            data_schema=self.add_suggested_values_to_schema(SCHEMA, user_input or {CONF_COUNTRY: self.hass.config.country}),
+            data_schema=self.add_suggested_values_to_schema(
+                SCHEMA, user_input or {CONF_COUNTRY: self.hass.config.country, **PRESETS}
+            ),
             errors=errors,
         )
 
@@ -268,7 +293,7 @@ class EosCarPlannerOptionsFlow(_OutputSteps, OptionsFlowWithReload):
 
     @property
     def _current(self) -> dict[str, Any]:
-        return {CONF_COUNTRY: self.hass.config.country, **self.config_entry.data, **self.config_entry.options}
+        return {CONF_COUNTRY: self.hass.config.country, **PRESETS, **self.config_entry.data, **self.config_entry.options}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors = _errors(user_input)

@@ -171,6 +171,8 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
             "highest_limit": manager.limits.highest,
             "warn": manager.warn,
             "auto_raise": manager.auto_raise,
+            "level_presets": manager.level_presets,
+            "length_presets": manager.length_presets,
             "raised": manager.limits.describe(),
             "holidays": {"country": manager.holidays.country, "region": manager.holidays.region} if manager.holidays else None,
             "status": manager.status,

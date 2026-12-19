@@ -6,7 +6,7 @@
 
 Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far: through EOS's Home Assistant adapter, directly over EOS's API, or through [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (see [Where the plan goes](#where-the-plan-goes)). If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
 
-> Status: version 0.5.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. The modes "EOS directly" and "EOS Energiezentrale" (see [Where the plan goes](#where-the-plan-goes)) are tested automatically with a fake EOS and a fake Energiezentrale, and for a few minutes each in dev against EOS 0.4.0 and Energiezentrale (main of 19 December 2026); never in production. Changing a real car's charge limit has not been tested.
+> Status: version 0.6.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. The modes "EOS directly" and "EOS Energiezentrale" (see [Where the plan goes](#where-the-plan-goes)) are tested automatically with a fake EOS and a fake Energiezentrale, and for a few minutes each in dev against EOS 0.4.0 and Energiezentrale (main of 19 December 2026); never in production. Changing a real car's charge limit has not been tested.
 
 ## What you can do
 
@@ -17,6 +17,7 @@ Plan car trips on a dashboard: single ones and repeating ones. The trips tell [A
 | Cancel | ✔ removed | ✔ removed | ✔ | ✔ stays in the list as "cancelled", can be restored |
 
 - **Trip:** name, departure, expected return (optional), charge level at departure (empty = default), and, if it needs more than the charge limit, whether to raise the limit for it.
+- **Quick choices:** buttons for the charge level (e.g. 60 %, 70 %, 80 %) and for the trip length (e.g. 2 h, 4 h, 1 day). A length button sets the return to the departure plus that time, in wall-clock time. Both lists are set in the settings.
 - **Public holidays:** a series can skip them, see below.
 - **List:** next 7 days, next 30 days, or your own number of days or date range. The browser remembers the filter.
 - **EOS box:** what EOS is aiming for now: charge level, departure, and which trip it comes from.
@@ -43,6 +44,8 @@ The set-up and *Configure* (later) show the same settings. Changing them keeps t
 | Show a warning when a trip needs more than the limit | on | Off: the list only says neutrally what is needed and what the limit is. The checkbox in the trip is there either way. **Off, and not raising automatically, means such a trip starts with too little charge and nobody warns you.** Failures are always shown. |
 | Raise the limit automatically | off | For every trip that needs more, without ticking it in the trip. Needs the car's charge limit. |
 | Country, then region, for public holidays | Home Assistant's country; region not chosen | Whose holidays a series can skip. Until you choose a region, only nationwide holidays are known. |
+| Charge level buttons | 60, 70, 80 | Quick choices for a trip's charge level in the dialog, in %, separated by commas; at most 8. Empty: no buttons. |
+| Trip length buttons | 2h, 4h, 1d | Quick choices for a trip's length, with `m`, `h` or `d`, separated by commas; at most 8, each at most 60 days. They set the return. Empty: no buttons. |
 | Send the plan to | Home Assistant sensors | Where the plan goes: see [Where the plan goes](#where-the-plan-goes). The two other choices ask further settings in a step of their own. |
 
 Card options (all optional): `title`, `departure_entity`, `level_entity` (what EOS reads), `soc_entity` (the car's charge level now).
@@ -225,12 +228,13 @@ docker build -f Dockerfile.test -t eos-car-planner-test .
 sh run-tests.sh
 ```
 
-138 tests:
+142 tests:
 - `tests/test_model.py`: repeats, changed and cancelled occurrences, clock changes, choice of the next departure;
 - `tests/test_integration.py`: set-up, card commands, permissions, entities, calendar, restart, lost file;
 - `tests/test_limits.py`: raising and setting back with a simulated car: failures, changes by hand, restart, all combinations of the two options;
 - `tests/test_holidays.py`: public holidays: regions, "drive anyway", year change, settings;
 - `tests/test_eos_package.py`: the values EOS reads, from the real package file, and the fallback;
+- `tests/test_presets.py`: the quick-choice lists: parsing, the settings check, what the card gets;
 - `tests/test_outputs.py`: "Send the plan to": the goal rules, EOS directly against a fake EOS (only differences written, another writer, unreachable, presence, fallback), Energiezentrale with fake entities (goal list, refused value), and the settings.
 
 `py tools/fake_eos.py` is a fake EOS with one car for trying "EOS directly" in a development Home Assistant (reached from its container at `http://host.docker.internal:8599`).
