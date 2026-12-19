@@ -46,13 +46,14 @@ TRIP_SCHEMA = vol.Schema(
         vol.Optional("days", default=list): [vol.Coerce(int)],
         vol.Optional("until", default=None): vol.Any(None, cv.date),
         vol.Optional("raise_limit", default=False): bool,
+        vol.Optional("skip_holidays", default=False): bool,
     }
 )
 DAY = vol.Any(None, cv.date)
 
 
 def async_register_commands(hass: HomeAssistant) -> None:
-    for command in (ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore, ws_retry, ws_set_back):
+    for command in (ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore, ws_drive, ws_retry, ws_set_back):
         websocket_api.async_register_command(hass, command)
 
 
@@ -111,6 +112,8 @@ def _occurrence(manager: TripManager, occ: Occurrence) -> dict[str, Any]:
         "recurring": occ.recurring,
         "changed": occ.changed,
         "cancelled": occ.cancelled,
+        "holiday": occ.holiday,
+        "skipped": occ.skipped,
     }
 
 
@@ -134,6 +137,7 @@ def _trip(trip: Trip) -> dict[str, Any]:
         "days": list(trip.days),
         "until": trip.until.isoformat() if trip.until else None,
         "raise_limit": trip.raise_limit,
+        "skip_holidays": trip.skip_holidays,
     }
 
 
@@ -155,7 +159,7 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
         return
     midnight = datetime.min.time()
     found = manager.book.occurrences(
-        datetime.combine(start, midnight), datetime.combine(end + timedelta(days=1), midnight), cancelled=True
+        datetime.combine(start, midnight), datetime.combine(end + timedelta(days=1), midnight), off=True
     )
     connection.send_result(
         msg["id"],
@@ -168,6 +172,7 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
             "warn": manager.warn,
             "auto_raise": manager.auto_raise,
             "raised": manager.limits.describe(),
+            "holidays": {"country": manager.holidays.country, "region": manager.holidays.region} if manager.holidays else None,
             "status": manager.status,
             "can_edit": connection.user.permissions.check_entity(CALENDAR, POLICY_CONTROL),
         },
@@ -208,6 +213,7 @@ def ws_save(manager: TripManager, msg: dict[str, Any]) -> None:
         days=tuple(trip["days"]),
         until=trip["until"],
         raise_limit=trip["raise_limit"],
+        skip_holidays=trip["skip_holidays"],
     )
     if "uid" in msg:
         new_uid = manager.book.edit(msg["uid"], data, msg["scope"], msg["day"])
@@ -242,6 +248,20 @@ def ws_cancel(manager: TripManager, msg: dict[str, Any]) -> None:
 @_edits
 def ws_restore(manager: TripManager, msg: dict[str, Any]) -> None:
     manager.book.restore(msg["uid"], msg["day"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/drive",
+        vol.Required("uid"): str,
+        vol.Required("day"): cv.date,
+        vol.Required("drive"): bool,
+    }
+)
+@_edits
+def ws_drive(manager: TripManager, msg: dict[str, Any]) -> None:
+    """Drive anyway on a public holiday, or skip it again."""
+    manager.book.drive(msg["uid"], msg["day"], msg["drive"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/retry"})

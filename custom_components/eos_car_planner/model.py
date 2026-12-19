@@ -9,7 +9,7 @@ series puts it on (`day`), even if that occurrence was moved to another day or t
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Any
@@ -28,6 +28,14 @@ SCOPE_ONE = "one"
 SCOPE_FOLLOWING = "following"
 SCOPE_ALL = "all"
 SCOPES = (SCOPE_ONE, SCOPE_FOLLOWING, SCOPE_ALL)
+
+
+# day -> name of the public holiday, or None
+type Holiday = Callable[[date], str | None]
+
+
+def no_holiday(day: date) -> None:
+    return None
 
 
 class TripError(ValueError):
@@ -61,6 +69,7 @@ class TripInput:
     days: tuple[int, ...] = ()  # weekdays (0 = Monday); empty = a single trip
     until: date | None = None  # last day, inclusive
     raise_limit: bool = False  # raise the charge limit for it, if it needs more
+    skip_holidays: bool = False  # only for a series
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -96,7 +105,8 @@ class Trip:
     days: tuple[int, ...] = ()
     until: date | None = None
     raise_limit: bool = False
-    # day -> {"cancelled": True} and/or changed OVERRIDE_FIELDS
+    skip_holidays: bool = False
+    # day -> {"cancelled": True}, {"drive": True} (also on a public holiday) and/or changed OVERRIDE_FIELDS
     exceptions: dict[date, dict[str, Any]] = field(default_factory=dict)
 
     @classmethod
@@ -110,6 +120,7 @@ class Trip:
             days=tuple(sorted(data.days)),
             until=data.until,
             raise_limit=data.raise_limit,
+            skip_holidays=data.skip_holidays and bool(data.days),
         )
         if trip.first_day is None:
             raise TripError("no_occurrence", "No day between the first and the last day matches")
@@ -146,10 +157,17 @@ class Trip:
                 return
             day += timedelta(days=1)
 
-    def occurrence(self, day: date) -> Occurrence:
-        """The occurrence the series puts on `day`, with its changes."""
+    def occurrence(self, day: date, holiday: Holiday = no_holiday) -> Occurrence:
+        """The occurrence the series puts on `day`, with its changes.
+
+        On a public holiday it is skipped, unless the user said "drive anyway" or changed that day by hand.
+        """
         base = self.base_occurrence(day)
         change = self.exceptions.get(day)
+        name = holiday(day) if self.recurring and self.skip_holidays else None
+        if name:
+            explicit = change and any(key in change for key in ("drive", *OVERRIDE_FIELDS))
+            base = replace(base, holiday=name, skipped=not explicit)
         if not change:
             return base
         departure = change.get("departure", base.departure)
@@ -180,16 +198,16 @@ class Trip:
             recurring=self.recurring,
         )
 
-    def occurrences(self, start: datetime, end: datetime) -> Iterator[Occurrence]:
-        """Occurrences departing in [start, end) local time, cancelled ones included, in no fixed order."""
+    def occurrences(self, start: datetime, end: datetime, holiday: Holiday = no_holiday) -> Iterator[Occurrence]:
+        """Occurrences departing in [start, end) local time, cancelled and skipped ones included, in no fixed order."""
         for day in self.days_between(start.date(), end.date()):
             if day not in self.exceptions:
-                occ = self.base_occurrence(day)
+                occ = self.occurrence(day, holiday)
                 if start <= occ.departure < end:
                     yield occ
         # changed occurrences may have moved into or out of the range
         for day in self.exceptions:
-            occ = self.occurrence(day)
+            occ = self.occurrence(day, holiday)
             if start <= occ.departure < end:
                 yield occ
 
@@ -221,6 +239,7 @@ class Trip:
             "days": list(self.days),
             "until": self.until.isoformat() if self.until else None,
             "raise_limit": self.raise_limit,
+            "skip_holidays": self.skip_holidays,
             "exceptions": {
                 day.isoformat(): {k: _dump(v) for k, v in change.items()}
                 for day, change in sorted(self.exceptions.items())
@@ -245,6 +264,7 @@ class Trip:
             days=tuple(data["days"]),
             until=date.fromisoformat(data["until"]) if data["until"] else None,
             raise_limit=data.get("raise_limit", False),  # not stored before 0.3.0
+            skip_holidays=data.get("skip_holidays", False),  # not stored before 0.4.0
             exceptions=exceptions,
         )
 
@@ -267,12 +287,20 @@ class Occurrence:
     cancelled: bool = False
     changed: bool = False
     raise_limit: bool = False
+    holiday: str | None = None  # the public holiday on `day`, if the series skips holidays
+    skipped: bool = False  # not driven because of it
+
+    @property
+    def off(self) -> bool:
+        """Not driven."""
+        return self.cancelled or self.skipped
 
 
 class TripBook:
     """All trips, and the edits a user can make."""
 
-    def __init__(self, trips: list[Trip] | None = None) -> None:
+    def __init__(self, trips: list[Trip] | None = None, holiday: Holiday = no_holiday) -> None:
+        self.holiday = holiday
         self.trips: dict[str, Trip] = {trip.uid: trip for trip in trips or []}
 
     def _get(self, uid: str) -> Trip:
@@ -292,10 +320,10 @@ class TripBook:
         if (trip := self.trips.get(uid)) is None:
             return None
         if not trip.recurring:
-            return trip.occurrence(trip.departure.date())
+            return trip.occurrence(trip.departure.date(), self.holiday)
         if isinstance(day, str):
             day = date.fromisoformat(day)
-        return trip.occurrence(day) if day and trip.occurs_on(day) else None
+        return trip.occurrence(day, self.holiday) if day and trip.occurs_on(day) else None
 
     def add(self, data: TripInput) -> Trip:
         trip = Trip.from_input(data)
@@ -343,6 +371,8 @@ class TripBook:
             "raise_limit": base.raise_limit,
         }
         change = {key: new[key] for key in OVERRIDE_FIELDS if new[key] != old[key]}
+        if trip.skip_holidays and self.holiday(day):
+            change["drive"] = True  # saved by hand, so it is a trip even when nothing differs from the series
         if change:
             trip.exceptions[day] = change
         else:
@@ -370,6 +400,16 @@ class TripBook:
         else:
             trip.exceptions.pop(day, None)
 
+    def drive(self, uid: str, day: date, drive: bool) -> None:
+        """Drive on a public holiday although the series skips it, or undo that."""
+        trip, day = self._get_day(uid, day)
+        change = dict(trip.exceptions.pop(day, {}))
+        change.pop("drive", None)
+        if drive:
+            change["drive"] = True
+        if change:
+            trip.exceptions[day] = change
+
     def _end_before(self, trip: Trip, day: date) -> None:
         trip.until = day - timedelta(days=1)
         if trip.first_day is None:
@@ -377,11 +417,11 @@ class TripBook:
         else:
             trip.prune()
 
-    def occurrences(self, start: datetime, end: datetime, *, cancelled: bool = False) -> list[Occurrence]:
-        """Occurrences departing in [start, end) local time, by departure."""
-        found = (occ for trip in self.trips.values() for occ in trip.occurrences(start, end))
+    def occurrences(self, start: datetime, end: datetime, *, off: bool = False) -> list[Occurrence]:
+        """Trips departing in [start, end) local time, by departure; with `off` also cancelled and skipped ones."""
+        found = (occ for trip in self.trips.values() for occ in trip.occurrences(start, end, self.holiday))
         return sorted(
-            (occ for occ in found if cancelled or not occ.cancelled),
+            (occ for occ in found if off or not occ.off),
             key=lambda occ: (occ.departure, occ.name, occ.uid),
         )
 

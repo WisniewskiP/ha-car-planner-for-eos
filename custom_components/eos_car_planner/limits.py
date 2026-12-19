@@ -320,7 +320,7 @@ class LimitControl:
             keep = (
                 bool(self.entities)
                 and occ is not None
-                and not occ.cancelled
+                and not occ.off
                 and self._ahead(occ, now)
                 and (base is None or manager.level(occ) > base)
                 and (occ.raise_limit or manager.auto_raise)

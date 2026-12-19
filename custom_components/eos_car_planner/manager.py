@@ -17,9 +17,11 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_AUTO_RAISE,
     CONF_CAR_LIMIT_ENTITY,
+    CONF_COUNTRY,
     CONF_DEFAULT_LEVEL_ENTITY,
     CONF_INITIALIZED,
     CONF_MAX_LEVEL_ENTITY,
+    CONF_REGION,
     CONF_WARN,
     DOMAIN,
     FALLBACK_LEVEL,
@@ -33,7 +35,8 @@ from .const import (
     WINDOW,
 )
 from .limits import LimitControl
-from .model import Occurrence, Plan, Trip, TripBook, make_plan
+from .model import Holiday, Occurrence, Plan, Trip, TripBook, make_plan, no_holiday
+from .public_holidays import PublicHolidays
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +47,7 @@ class TripManager:
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
+        self.holidays: PublicHolidays | None = None
         self.book = TripBook()
         self.status = STATUS_OK
         self.plan = Plan()
@@ -56,9 +60,11 @@ class TripManager:
     # ---- start and storage ----
 
     async def async_start(self) -> None:
+        await self._async_load_holidays()
+        self.book = TripBook(holiday=self._holiday)
         data = await self._store.async_load()
         if data is not None:
-            self.book = TripBook([Trip.from_dict(item) for item in data["trips"]])
+            self.book = TripBook([Trip.from_dict(item) for item in data["trips"]], self._holiday)
             self.limits.load(data.get("limits", {}))
             ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
         elif self.entry.data.get(CONF_INITIALIZED):
@@ -83,6 +89,21 @@ class TripManager:
         watched = [e for e in (self.default_level_entity, *self.limit_entities) if e]
         if watched:
             self.entry.async_on_unload(async_track_state_change_event(self.hass, watched, self._on_time))
+
+    async def _async_load_holidays(self) -> None:
+        if not (country := self.country):
+            return
+        try:
+            # the import executor, like Home Assistant's own holiday integrations: the library is not thread-safe
+            self.holidays = await self.hass.async_add_import_executor_job(
+                PublicHolidays, country, self.region, self.hass.config.language
+            )
+        except NotImplementedError as err:  # no holidays means no skipped trip: the car is charged
+            _LOGGER.error("No public holidays for %s, %s: %s", country, self.region, err)
+
+    @property
+    def _holiday(self) -> Holiday:
+        return self.holidays.name if self.holidays else no_holiday
 
     async def async_save(self) -> None:
         await self._store.async_save(
@@ -109,6 +130,19 @@ class TripManager:
 
     def _option(self, key: str) -> Any:
         return self.entry.options.get(key, self.entry.data.get(key))
+
+    @property
+    def country(self) -> str | None:
+        """Home Assistant's own country until the user chooses one."""
+        for settings in (self.entry.options, self.entry.data):
+            if CONF_COUNTRY in settings:
+                return settings[CONF_COUNTRY]
+        return self.hass.config.country
+
+    @property
+    def region(self) -> str | None:
+        """None = not chosen yet: only nationwide holidays are known."""
+        return self._option(CONF_REGION)
 
     @property
     def default_level_entity(self) -> str | None:

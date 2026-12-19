@@ -1,2 +1,3 @@
 pytest-homeassistant-custom-component
 home-assistant-frontend
+holidays==0.109  # the version of Home Assistant 2026.12

@@ -3,13 +3,15 @@
 from datetime import timedelta
 
 DOMAIN = "eos_car_planner"
-VERSION = "0.3.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+VERSION = "0.4.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
 CONF_MAX_LEVEL_ENTITY = "max_level_entity"
 CONF_WARN = "warn"
 CONF_AUTO_RAISE = "auto_raise"
+CONF_COUNTRY = "country"
+CONF_REGION = "region"
 CONF_INITIALIZED = "initialized"
 
 FALLBACK_LEVEL = 80.0

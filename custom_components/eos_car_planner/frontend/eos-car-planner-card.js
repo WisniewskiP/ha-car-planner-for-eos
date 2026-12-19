@@ -54,6 +54,13 @@ const TEXT = {
     changed: "changed", cancelled: "cancelled", departed: "departed",
     movedFrom: (d) => `moved from ${d}`,
     daily: "daily", weekdays: "Mon–Fri", weekly: "weekly", until: (d) => `until ${d}`,
+    skipped: (d) => `skipped: ${d}`, driving: (d) => `${d}: driving anyway`,
+    drive: "Drive anyway", skipAgain: "Skip again",
+    skipBox: "Skip on public holidays",
+    skipHint: (place) => `Public holidays: ${place}. Days you changed yourself are not skipped.`,
+    skipNationwide: (country) => `${country}, nationwide only`,
+    skipNoRegion: "No region is chosen in the integration's settings, so only nationwide holidays are skipped.",
+    skipNoCountry: "No country is chosen in the integration's settings, so nothing is skipped.",
     edit: "Edit", cancelTrip: "Cancel trip", restore: "Restore", close: "Close", save: "Save", keep: "Keep",
     newTrip: "New trip", editTrip: "Edit trip", editOne: "Edit only this trip",
     editFollowing: "Edit this and all following trips", editSeries: "Edit the whole series",
@@ -120,6 +127,13 @@ const TEXT = {
     changed: "geändert", cancelled: "abgesagt", departed: "abgefahren",
     movedFrom: (d) => `verschoben von ${d}`,
     daily: "täglich", weekdays: "Mo–Fr", weekly: "wöchentlich", until: (d) => `bis ${d}`,
+    skipped: (d) => `fällt aus: ${d}`, driving: (d) => `${d}: fährt trotzdem`,
+    drive: "Trotzdem fahren", skipAgain: "Wieder ausfallen lassen",
+    skipBox: "An Feiertagen ausfallen lassen",
+    skipHint: (place) => `Feiertage: ${place}. Tage, die du selbst geändert hast, fallen nicht aus.`,
+    skipNationwide: (country) => `${country}, nur bundesweite`,
+    skipNoRegion: "In den Einstellungen der Integration ist keine Region gewählt, daher fallen nur bundesweite Feiertage aus.",
+    skipNoCountry: "In den Einstellungen der Integration ist kein Land gewählt, daher fällt nichts aus.",
     edit: "Bearbeiten", cancelTrip: "Fahrt absagen", restore: "Wiederherstellen", close: "Schließen", save: "Speichern", keep: "Behalten",
     newTrip: "Neue Fahrt", editTrip: "Fahrt bearbeiten", editOne: "Nur diese Fahrt bearbeiten",
     editFollowing: "Diese und alle folgenden bearbeiten", editSeries: "Ganze Serie bearbeiten",
@@ -580,21 +594,24 @@ class EosCarPlannerCard extends HTMLElement {
       chips.push(`<span class="chip changed">${t.changed}${escapeHtml(moved)}</span>`);
     }
     if (occ.cancelled) chips.push(`<span class="chip cancelled">${t.cancelled}</span>`);
+    else if (occ.skipped) chips.push(`<span class="chip changed">${escapeHtml(t.skipped(occ.holiday))}</span>`);
     else if (past) chips.push(`<span class="chip">${t.departed}</span>`);
+    if (occ.holiday && !occ.skipped && !occ.cancelled) chips.push(`<span class="chip">${escapeHtml(t.driving(occ.holiday))}</span>`);
     let back = t.returnUnknown;
     if (occ.return) {
       const sameDay = occ.return.slice(0, 10) === occ.departure.slice(0, 10);
       back = `${t.back} ${sameDay ? "" : `${this._date(occ.return)}, `}${this._time(occ.return)}`;
     }
     const level = `${round(occ.effective_level)} %${occ.level === null ? ` (${t.defaultLevel})` : ""}`;
-    const warn = occ.cancelled || past ? "" : this._limitHtml(occ);
-    if (occ.limit_state === "raised") chips.push(`<span class="chip">${t.raisedTo(round(occ.limit.level))}</span>`);
+    const warn = occ.cancelled || occ.skipped || past ? "" : this._limitHtml(occ);
+    if (occ.limit_state === "raised" && !occ.cancelled && !occ.skipped) chips.push(`<span class="chip">${t.raisedTo(round(occ.limit.level))}</span>`);
     const icon = (act, name, label) =>
       `<button class="icon" data-act="${act}" data-i="${index}" title="${label}" aria-label="${label}: ${escapeHtml(occ.name)}, ${this._date(occ.departure)}"><ha-icon icon="${name}"></ha-icon></button>`;
     const acts = !data.can_edit ? "" : occ.cancelled
       ? icon("restore", "mdi:restore", t.restore)
-      : icon("edit", "mdi:pencil", t.edit) + icon("cancel", "mdi:calendar-remove", t.cancelTrip);
-    return `<div class="trip ${occ.cancelled ? "off" : past ? "past" : ""}">
+      : occ.skipped ? (past ? "" : icon("drive", "mdi:car-arrow-right", t.drive))
+      : (occ.holiday && !occ.changed && !past ? icon("skip", "mdi:calendar-minus", t.skipAgain) : "") + icon("edit", "mdi:pencil", t.edit) + icon("cancel", "mdi:calendar-remove", t.cancelTrip);
+    return `<div class="trip ${occ.cancelled ? "off" : past || occ.skipped ? "past" : ""}">
       <div class="time">${this._time(occ.departure)}</div>
       <div class="body"><div class="name">${escapeHtml(occ.name)}</div>
         <div class="sub">🔋 ${level} · ${escapeHtml(back)}</div>${chips.join("")}</div>
@@ -606,6 +623,7 @@ class EosCarPlannerCard extends HTMLElement {
     const occ = button && this._data.occurrences[button.dataset.i];
     if (!occ) return;
     if (button.dataset.act === "restore") this._change(button, { type: "eos_car_planner/restore", uid: occ.uid, day: occ.day });
+    else if (["drive", "skip"].includes(button.dataset.act)) this._change(button, { type: "eos_car_planner/drive", uid: occ.uid, day: occ.day, drive: button.dataset.act === "drive" });
     else if (button.dataset.act === "cancel") this._openCancel(occ);
     else if (occ.recurring) this._openScope(occ);
     else this._openForm("single", occ);
@@ -722,6 +740,8 @@ class EosCarPlannerCard extends HTMLElement {
         <label>${t.repeat}<select name="repeat">${option("never", t.never)}${option("daily", t.rDaily)}${option("weekdays", t.rWeekdays)}${option("weekly", t.rWeekly)}</select></label>
         <div class="weekdays" data-weekdays>${ALL.map((d) => `<button type="button" data-day="${d}">${this._weekdayName(d)}</button>`).join("")}</div>
         <label data-until>${t.endDate}<input type="date" name="until" value="${trip.until || ""}"></label>
+        <div data-skip><label class="check"><input type="checkbox" name="skipHolidays" ${trip.skip_holidays ? "checked" : ""}>${t.skipBox}</label>
+          <div class="hint">${escapeHtml(this._holidayHint())}</div></div>
         ${mode === "all" || mode === "following" ? `<div class="hint">${t.seriesHint}</div>` : ""}
       </div>
       <div class="error" role="alert" hidden></div>
@@ -741,6 +761,7 @@ class EosCarPlannerCard extends HTMLElement {
       form.querySelector("[data-return-days]").hidden = !recurring;
       form.querySelector("[data-weekdays]").hidden = field("repeat").value !== "weekly";
       form.querySelector("[data-until]").hidden = !recurring;
+      form.querySelector("[data-skip]").hidden = !recurring;
       for (const b of form.querySelectorAll("[data-day]")) {
         const on = days.has(Number(b.dataset.day));
         b.classList.toggle("on", on);
@@ -789,6 +810,14 @@ class EosCarPlannerCard extends HTMLElement {
     if (mode === "new") field("name").focus();
   }
 
+  _holidayHint() {
+    const t = this._t;
+    const place = this._data.holidays;
+    if (!place) return t.skipNoCountry;
+    if (!place.region) return t.skipNoRegion;
+    return t.skipHint(place.region === "nationwide" ? t.skipNationwide(place.country) : `${place.country}, ${place.region}`);
+  }
+
   _formValues(mode, occ) {
     if (mode === "new") {
       return { name: "", departure: `${addDays(this._now.slice(0, 10), 1)}T07:00`, return: null, level: null, days: [], until: null, raise_limit: false };
@@ -828,6 +857,7 @@ class EosCarPlannerCard extends HTMLElement {
         name: field("name").value, departure, return: back, level: levelText === "" ? null : Number(levelText),
         days, until: recurring ? field("until").value || null : null,
         raise_limit: field("raiseLimit").checked,
+        skip_holidays: recurring && field("skipHolidays").checked,
       },
     };
     if (mode !== "new") Object.assign(message, { uid: occ.uid, scope: mode === "single" ? "all" : mode, day: occ.day });

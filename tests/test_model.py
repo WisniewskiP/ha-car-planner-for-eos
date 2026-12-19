@@ -41,7 +41,7 @@ def trip(departure="2026-12-16T07:00", return_=None, level=None, days=(), until=
 
 
 def listed(book: TripBook, start="2026-12-14T00:00", end="2027-01-11T00:00", cancelled=False) -> list[str]:
-    return [f"{o.departure:%m-%d %H:%M}" for o in book.occurrences(at(start), at(end), cancelled=cancelled)]
+    return [f"{o.departure:%m-%d %H:%M}" for o in book.occurrences(at(start), at(end), off=cancelled)]
 
 
 def plan(book: TripBook, now: str, default=80.0):
