@@ -114,7 +114,15 @@ def _occurrence(manager: TripManager, occ: Occurrence) -> dict[str, Any]:
         "cancelled": occ.cancelled,
         "holiday": occ.holiday,
         "skipped": occ.skipped,
+        "source": occ.source,  # the calendar it comes from; None = made in the card
+        "source_name": _name(manager, occ.source) if occ.source else None,
+        "note": occ.note,
     }
+
+
+def _name(manager: TripManager, entity_id: str) -> str:
+    state = manager.hass.states.get(entity_id)
+    return state.name if state else entity_id
 
 
 def _raise_at(manager: TripManager, occ: Occurrence) -> str | None:
@@ -176,6 +184,11 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
             "raised": manager.limits.describe(),
             "holidays": {"country": manager.holidays.country, "region": manager.holidays.region} if manager.holidays else None,
             "status": manager.status,
+            "calendars": [
+                {"entity_id": e, "name": _name(manager, e), "state": manager.calendar.state(e)}
+                for e in manager.calendars
+            ],
+            "marker": manager.calendar_marker,
             "can_edit": connection.user.permissions.check_entity(CALENDAR, POLICY_CONTROL),
         },
     )

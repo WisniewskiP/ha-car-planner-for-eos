@@ -14,7 +14,9 @@
           "country": "Country for public holidays",
           "level_presets": "Charge level buttons",
           "length_presets": "Trip length buttons",
-          "output": "Send the plan to"
+          "output": "Send the plan to",
+          "calendars": "Calendars with trips",
+          "calendar_marker": "Marker word"
         },
         "data_description": {
           "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
@@ -25,7 +27,9 @@
           "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next.",
           "level_presets": "Quick choices for a trip's charge level, in %, separated by commas, e.g. 60, 70, 80. Empty: no buttons.",
           "length_presets": "Quick choices for how long a trip lasts; they set the return. Separated by commas, with m, h or d, e.g. 2h, 4h, 1d. Empty: no buttons.",
-          "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car."
+          "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car.",
+          "calendars": "Home Assistant calendars to read trips from. An event is a trip if a line of its description starts with the marker word and a colon, e.g. \"Car: 80 %\"; a \"+\" at the end raises the charge limit. Change these trips in the calendar.",
+          "calendar_marker": "The word before the colon, e.g. Car or Auto; upper or lower case does not matter. Empty: Car."
         }
       },
       "region": {
@@ -85,7 +89,8 @@
       "no_car": "EOS has no car. Add the car in EOS first.",
       "entity_missing": "This entity does not exist.",
       "invalid_level_presets": "Use whole numbers from 1 to 100, separated by commas, at most 8.",
-      "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days."
+      "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days.",
+      "invalid_calendar_marker": "One word or a few, without a colon, at most 20 characters."
     }
   },
   "options": {
@@ -101,7 +106,9 @@
           "country": "Country for public holidays",
           "level_presets": "Charge level buttons",
           "length_presets": "Trip length buttons",
-          "output": "Send the plan to"
+          "output": "Send the plan to",
+          "calendars": "Calendars with trips",
+          "calendar_marker": "Marker word"
         },
         "data_description": {
           "default_level_entity": "Used for trips without their own charge level. Without this entity: 80 %.",
@@ -112,7 +119,9 @@
           "country": "Repeating trips can skip its public holidays, if you tick that in the trip. The region is asked next.",
           "level_presets": "Quick choices for a trip's charge level, in %, separated by commas, e.g. 60, 70, 80. Empty: no buttons.",
           "length_presets": "Quick choices for how long a trip lasts; they set the return. Separated by commas, with m, h or d, e.g. 2h, 4h, 1d. Empty: no buttons.",
-          "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car."
+          "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car.",
+          "calendars": "Home Assistant calendars to read trips from. An event is a trip if a line of its description starts with the marker word and a colon, e.g. \"Car: 80 %\"; a \"+\" at the end raises the charge limit. Change these trips in the calendar.",
+          "calendar_marker": "The word before the colon, e.g. Car or Auto; upper or lower case does not matter. Empty: Car."
         }
       },
       "region": {
@@ -169,7 +178,8 @@
       "no_car": "EOS has no car. Add the car in EOS first.",
       "entity_missing": "This entity does not exist.",
       "invalid_level_presets": "Use whole numbers from 1 to 100, separated by commas, at most 8.",
-      "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days."
+      "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days.",
+      "invalid_calendar_marker": "One word or a few, without a colon, at most 20 characters."
     }
   },
   "entity": {
@@ -237,6 +247,10 @@
     "energiezentrale_goal_list": {
       "title": "Energiezentrale uses a goal list",
       "description": "Energiezentrale's single charging goal is unavailable, probably because a goal list was saved in its car panel. The planner cannot send its trips until the list is removed there. Until then, EOS charges for the goals in Energiezentrale's list."
+    },
+    "calendar_unreachable": {
+      "title": "A calendar cannot be read",
+      "description": "The EOS Car Planner cannot read {calendars} for more than 30 minutes. Its last known trips are still used. Check the calendar integration."
     }
   },
   "selector": {

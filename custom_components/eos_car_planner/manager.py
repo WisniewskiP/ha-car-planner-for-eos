@@ -18,6 +18,8 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_ARRIVAL_TIME,
     CONF_AUTO_RAISE,
+    CONF_CALENDAR_MARKER,
+    CONF_CALENDARS,
     CONF_CAR_LIMIT_ENTITY,
     CONF_COUNTRY,
     CONF_DEFAULT_LEVEL_ENTITY,
@@ -38,6 +40,7 @@ from .const import (
     CONF_REGION,
     CONF_WARN,
     DEFAULT_ARRIVAL_TIME,
+    DEFAULT_CALENDAR_MARKER,
     DEFAULT_FALLBACK_TIME,
     DEFAULT_LENGTH_PRESETS,
     DEFAULT_LEVEL_PRESETS,
@@ -56,6 +59,8 @@ from .const import (
     WARN_AHEAD,
     WINDOW,
 )
+from .calendar_source import CalendarReader
+from .calendar_trips import clean_marker
 from .goal import Settings
 from .limits import LimitControl
 from .model import Holiday, Occurrence, Plan, Trip, TripBook, make_plan, no_holiday
@@ -77,6 +82,7 @@ class TripManager:
         self.status = STATUS_OK
         self.plan = Plan()
         self.limits = LimitControl(self)
+        self.calendar = CalendarReader(self)
         self._step_waiting = False
         self.sender: Sender | None = None
         if self.output == OUTPUT_EOS:
@@ -101,6 +107,7 @@ class TripManager:
         if data is not None:
             self.book = TripBook([Trip.from_dict(item) for item in data["trips"]], self._holiday)
             self.limits.load(data.get("limits", {}))
+            self.calendar.load(data.get("calendars", {}))
             ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
         elif self.entry.data.get(CONF_INITIALIZED):
             # The file was there before and is gone or unreadable. "No trips" would silently leave the car
@@ -121,6 +128,9 @@ class TripManager:
         self.refresh()
 
         self.entry.async_on_unload(async_track_time_change(self.hass, self._on_time, second=0))
+        if self.calendars:
+            self.entry.async_on_unload(async_track_time_change(self.hass, self._on_calendar_time, second=30))
+            self.entry.async_create_background_task(self.hass, self._async_read_calendars(), "eos_car_planner calendars")
         watched = [e for e in (self.default_level_entity, *self.limit_entities, *self.presence_entities) if e]
         if watched:
             self.entry.async_on_unload(async_track_state_change_event(self.hass, watched, self._on_time))
@@ -142,7 +152,11 @@ class TripManager:
 
     async def async_save(self) -> None:
         await self._store.async_save(
-            {"trips": [trip.as_dict() for trip in self.book.trips.values()], "limits": self.limits.as_dict()}
+            {
+                "trips": [trip.as_dict() for trip in self.book.own],
+                "limits": self.limits.as_dict(),
+                "calendars": self.calendar.as_dict(),
+            }
         )
 
     async def async_set_back_for_good(self) -> None:
@@ -150,6 +164,7 @@ class TripManager:
         if data := await self._store.async_load():
             self.book = TripBook([Trip.from_dict(item) for item in data["trips"]])
             self.limits.load(data.get("limits", {}))
+            self.calendar.load(data.get("calendars", {}))
             if self.limits.records:
                 await self.limits.async_set_back()
 
@@ -215,6 +230,15 @@ class TripManager:
             if key in settings:
                 return settings[key] or ""
         return default
+
+    @property
+    def calendars(self) -> list[str]:
+        """The calendars to read trips from."""
+        return list(self._option(CONF_CALENDARS) or [])
+
+    @property
+    def calendar_marker(self) -> str:
+        return clean_marker(self._option(CONF_CALENDAR_MARKER)) or DEFAULT_CALENDAR_MARKER
 
     @property
     def output(self) -> str:
@@ -284,6 +308,16 @@ class TripManager:
     @callback
     def _on_time(self, _: Any) -> None:
         self.refresh()
+
+    @callback
+    def _on_calendar_time(self, now: datetime) -> None:
+        if self.calendar.due(now):
+            self.entry.async_create_background_task(self.hass, self._async_read_calendars(), "eos_car_planner calendars")
+
+    async def _async_read_calendars(self) -> None:
+        if await self.calendar.async_read():
+            await self.async_save()
+            self.refresh(trips_changed=True)
 
     @callback
     def refresh(self, trips_changed: bool = False) -> None:

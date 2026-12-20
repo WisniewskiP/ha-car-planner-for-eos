@@ -14,7 +14,9 @@
           "country": "Land für Feiertage",
           "level_presets": "Schaltflächen für den Ladestand",
           "length_presets": "Schaltflächen für die Fahrtdauer",
-          "output": "Plan senden an"
+          "output": "Plan senden an",
+          "calendars": "Kalender mit Fahrten",
+          "calendar_marker": "Kennwort"
         },
         "data_description": {
           "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
@@ -25,7 +27,9 @@
           "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt.",
           "level_presets": "Schnellauswahl für den Ladestand einer Fahrt, in %, mit Kommas getrennt, z. B. 60, 70, 80. Leer: keine Schaltflächen.",
           "length_presets": "Schnellauswahl, wie lange eine Fahrt dauert; setzt die Rückkehr. Mit Kommas getrennt, mit m, h oder d, z. B. 2h, 4h, 1d. Leer: keine Schaltflächen.",
-          "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen."
+          "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen.",
+          "calendars": "Home-Assistant-Kalender, aus denen Fahrten gelesen werden. Ein Termin ist eine Fahrt, wenn eine Zeile seiner Beschreibung mit dem Kennwort und einem Doppelpunkt beginnt, z. B. „Car: 80 %“; ein „+“ am Ende hebt das Ladelimit an. Diese Fahrten ändert man im Kalender.",
+          "calendar_marker": "Das Wort vor dem Doppelpunkt, z. B. Car oder Auto; Groß- und Kleinschreibung egal. Leer: Car."
         }
       },
       "region": {
@@ -85,7 +89,8 @@
       "no_car": "EOS hat kein Auto. Lege das Auto zuerst in EOS an.",
       "entity_missing": "Diese Entität gibt es nicht.",
       "invalid_level_presets": "Ganze Zahlen von 1 bis 100, mit Kommas getrennt, höchstens 8.",
-      "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage."
+      "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage.",
+      "invalid_calendar_marker": "Ein Wort oder wenige, ohne Doppelpunkt, höchstens 20 Zeichen."
     }
   },
   "options": {
@@ -101,7 +106,9 @@
           "country": "Land für Feiertage",
           "level_presets": "Schaltflächen für den Ladestand",
           "length_presets": "Schaltflächen für die Fahrtdauer",
-          "output": "Plan senden an"
+          "output": "Plan senden an",
+          "calendars": "Kalender mit Fahrten",
+          "calendar_marker": "Kennwort"
         },
         "data_description": {
           "default_level_entity": "Gilt für Fahrten ohne eigenen Ladestand. Ohne diese Entität: 80 %.",
@@ -112,7 +119,9 @@
           "country": "Wiederkehrende Fahrten können an seinen Feiertagen ausfallen, wenn du das in der Fahrt ankreuzt. Die Region wird als Nächstes gefragt.",
           "level_presets": "Schnellauswahl für den Ladestand einer Fahrt, in %, mit Kommas getrennt, z. B. 60, 70, 80. Leer: keine Schaltflächen.",
           "length_presets": "Schnellauswahl, wie lange eine Fahrt dauert; setzt die Rückkehr. Mit Kommas getrennt, mit m, h oder d, z. B. 2h, 4h, 1d. Leer: keine Schaltflächen.",
-          "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen."
+          "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen.",
+          "calendars": "Home-Assistant-Kalender, aus denen Fahrten gelesen werden. Ein Termin ist eine Fahrt, wenn eine Zeile seiner Beschreibung mit dem Kennwort und einem Doppelpunkt beginnt, z. B. „Car: 80 %“; ein „+“ am Ende hebt das Ladelimit an. Diese Fahrten ändert man im Kalender.",
+          "calendar_marker": "Das Wort vor dem Doppelpunkt, z. B. Car oder Auto; Groß- und Kleinschreibung egal. Leer: Car."
         }
       },
       "region": {
@@ -169,7 +178,8 @@
       "no_car": "EOS hat kein Auto. Lege das Auto zuerst in EOS an.",
       "entity_missing": "Diese Entität gibt es nicht.",
       "invalid_level_presets": "Ganze Zahlen von 1 bis 100, mit Kommas getrennt, höchstens 8.",
-      "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage."
+      "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage.",
+      "invalid_calendar_marker": "Ein Wort oder wenige, ohne Doppelpunkt, höchstens 20 Zeichen."
     }
   },
   "entity": {
@@ -237,6 +247,10 @@
     "energiezentrale_goal_list": {
       "title": "Die Energiezentrale nutzt eine Liste von Ladezielen",
       "description": "Das einzelne Ladeziel der Energiezentrale ist nicht verfügbar, wahrscheinlich weil in ihrer Autoansicht eine Liste von Ladezielen gespeichert wurde. Der Planer kann seine Fahrten erst senden, wenn die Liste dort entfernt ist. Bis dahin lädt EOS für die Ziele in der Liste der Energiezentrale."
+    },
+    "calendar_unreachable": {
+      "title": "Ein Kalender ist nicht lesbar",
+      "description": "Der EOS Car Planner kann {calendars} seit über 30 Minuten nicht lesen. Seine zuletzt bekannten Fahrten gelten weiter. Bitte die Kalender-Integration prüfen."
     }
   },
   "selector": {

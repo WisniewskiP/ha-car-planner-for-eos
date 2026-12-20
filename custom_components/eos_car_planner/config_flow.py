@@ -32,6 +32,8 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_ARRIVAL_TIME,
     CONF_AUTO_RAISE,
+    CONF_CALENDAR_MARKER,
+    CONF_CALENDARS,
     CONF_CAR_LIMIT_ENTITY,
     CONF_COUNTRY,
     CONF_DEFAULT_LEVEL_ENTITY,
@@ -51,6 +53,7 @@ from .const import (
     CONF_REGION,
     CONF_WARN,
     DEFAULT_ARRIVAL_TIME,
+    DEFAULT_CALENDAR_MARKER,
     DEFAULT_FALLBACK_TIME,
     DEFAULT_LENGTH_PRESETS,
     DEFAULT_LEVEL_PRESETS,
@@ -70,9 +73,13 @@ READABLE = EntitySelector(EntitySelectorConfig(domain=["input_number", "number",
 SETTABLE = EntitySelector(EntitySelectorConfig(domain=["input_number", "number"]))
 CLEARABLE = (
     CONF_DEFAULT_LEVEL_ENTITY, CONF_CAR_LIMIT_ENTITY, CONF_MAX_LEVEL_ENTITY, CONF_COUNTRY,
-    CONF_LEVEL_PRESETS, CONF_LENGTH_PRESETS,
+    CONF_LEVEL_PRESETS, CONF_LENGTH_PRESETS, CONF_CALENDARS, CONF_CALENDAR_MARKER,
 )
-PRESETS = {CONF_LEVEL_PRESETS: DEFAULT_LEVEL_PRESETS, CONF_LENGTH_PRESETS: DEFAULT_LENGTH_PRESETS}
+PRESETS = {
+    CONF_LEVEL_PRESETS: DEFAULT_LEVEL_PRESETS,
+    CONF_LENGTH_PRESETS: DEFAULT_LENGTH_PRESETS,
+    CONF_CALENDAR_MARKER: DEFAULT_CALENDAR_MARKER,
+}
 CLEARABLE_EOS = (CONF_EOS_CAR, CONF_HOME_ENTITY, CONF_PLUGGED_ENTITY)
 SCHEMA = vol.Schema(
     {
@@ -85,6 +92,10 @@ SCHEMA = vol.Schema(
         # no default: an emptied field means "no buttons"
         vol.Optional(CONF_LEVEL_PRESETS): TextSelector(),
         vol.Optional(CONF_LENGTH_PRESETS): TextSelector(),
+        vol.Optional(CONF_CALENDARS): EntitySelector(
+            EntitySelectorConfig(domain="calendar", multiple=True, exclude_entities=[f"calendar.{DOMAIN}_trips"])
+        ),
+        vol.Optional(CONF_CALENDAR_MARKER): TextSelector(),  # empty: the default word
         vol.Required(CONF_OUTPUT, default=OUTPUT_SENSORS): SelectSelector(
             SelectSelectorConfig(options=OUTPUTS, translation_key=CONF_OUTPUT, mode=SelectSelectorMode.LIST)
         ),
@@ -122,6 +133,9 @@ def _errors(user_input: dict[str, Any] | None) -> dict[str, str]:
         return errors
     if user_input[CONF_AUTO_RAISE] and not user_input.get(CONF_CAR_LIMIT_ENTITY):
         errors[CONF_AUTO_RAISE] = "car_limit_needed"
+    marker = (user_input.get(CONF_CALENDAR_MARKER) or "").strip().rstrip(":").strip()
+    if marker and (len(marker) > 20 or any(c in marker for c in ":\n")):
+        errors[CONF_CALENDAR_MARKER] = "invalid_calendar_marker"
     for key, parse, error in (
         (CONF_LEVEL_PRESETS, parse_levels, "invalid_level_presets"),
         (CONF_LENGTH_PRESETS, parse_lengths, "invalid_length_presets"),

@@ -106,6 +106,8 @@ class Trip:
     until: date | None = None
     raise_limit: bool = False
     skip_holidays: bool = False
+    source: str | None = None  # the calendar entity it was read from; None = made in the card
+    note: str | None = None  # a problem reading it, e.g. "level_unreadable"
     # day -> {"cancelled": True}, {"drive": True} (also on a public holiday) and/or changed OVERRIDE_FIELDS
     exceptions: dict[date, dict[str, Any]] = field(default_factory=dict)
 
@@ -196,6 +198,8 @@ class Trip:
             level=self.level,
             raise_limit=self.raise_limit,
             recurring=self.recurring,
+            source=self.source,
+            note=self.note,
         )
 
     def occurrences(self, start: datetime, end: datetime, holiday: Holiday = no_holiday) -> Iterator[Occurrence]:
@@ -230,7 +234,8 @@ class Trip:
     # ---- storage ----
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        extra = {key: value for key in ("source", "note") if (value := getattr(self, key))}
+        return extra | {
             "uid": self.uid,
             "name": self.name,
             "departure": _dump(self.departure),
@@ -266,6 +271,8 @@ class Trip:
             raise_limit=data.get("raise_limit", False),  # not stored before 0.3.0
             skip_holidays=data.get("skip_holidays", False),  # not stored before 0.4.0
             exceptions=exceptions,
+            source=data.get("source"),
+            note=data.get("note"),
         )
 
 
@@ -289,6 +296,8 @@ class Occurrence:
     raise_limit: bool = False
     holiday: str | None = None  # the public holiday on `day`, if the series skips holidays
     skipped: bool = False  # not driven because of it
+    source: str | None = None  # the calendar it comes from
+    note: str | None = None
 
     @property
     def off(self) -> bool:
@@ -304,10 +313,27 @@ class TripBook:
         self.trips: dict[str, Trip] = {trip.uid: trip for trip in trips or []}
 
     def _get(self, uid: str) -> Trip:
+        """A trip to edit."""
         try:
-            return self.trips[uid]
+            trip = self.trips[uid]
         except KeyError:
             raise TripError("not_found", "This trip no longer exists") from None
+        if trip.source:
+            raise TripError("calendar_trip", "This trip comes from a calendar; change it there")
+        return trip
+
+    @property
+    def own(self) -> list[Trip]:
+        """The trips made in the card (stored), without those read from calendars."""
+        return [trip for trip in self.trips.values() if not trip.source]
+
+    def calendar_trips(self, source: str) -> list[Trip]:
+        return [trip for trip in self.trips.values() if trip.source == source]
+
+    def set_calendar(self, source: str, trips: list[Trip]) -> None:
+        """Replace the trips read from one calendar."""
+        self.trips = {uid: trip for uid, trip in self.trips.items() if trip.source != source}
+        self.trips.update({trip.uid: trip for trip in trips})
 
     def _get_day(self, uid: str, day: date | None) -> tuple[Trip, date]:
         trip = self._get(uid)

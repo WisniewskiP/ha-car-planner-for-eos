@@ -50,7 +50,11 @@ class NextDeparture(TripEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         trip = self.manager.plan.next
         # The EOS package relies on "status": without it, "no trips" and "planner broken" look the same.
-        return {"status": self.manager.status, "trip": trip.name if trip else None}
+        manager = self.manager
+        attributes = {"status": manager.status, "trip": trip.name if trip else None}
+        if manager.calendars:  # ok, failing (its last known trips are used) or not_read
+            attributes["calendars"] = {entity: manager.calendar.state(entity) for entity in manager.calendars}
+        return attributes
 
 
 class NeededLevel(TripEntity, SensorEntity):

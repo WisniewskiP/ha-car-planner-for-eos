@@ -34,6 +34,12 @@ const TEXT = {
     raiseBox: "Raise the charge limit for this trip", raising: "The limit is being raised …", retry: "Try again",
     raiseHint: "Raised at most 36 h before departure, and only after the trip before it has left. Set back at departure.",
     raiseHow: "To raise the limit for it, edit the trip.",
+    raiseHowCalendar: (marker) => `To raise the limit for it, add "+" to the "${marker}:" line in the calendar.`,
+    fromCalendar: (name) => `📅 ${name}`,
+    calendarHint: "From the calendar; change or delete it there.",
+    levelUnreadable: (marker) => `The charge level in the "${marker}:" line can't be read; the default level is used.`,
+    calendarFailing: (name) => `The calendar ${name} can't be read. Its last known trips are shown and used.`,
+    calendarNotRead: (name) => `The calendar ${name} has not been read yet.`,
     raiseOnly: (level) => `The limit can be raised to ${level} % at most.`,
     raisedTo: (level) => `limit raised to ${level} %`,
     raiseLater: (limit, when) => `The limit (${limit} %) will be raised for this trip on ${when}.`,
@@ -108,6 +114,12 @@ const TEXT = {
     raiseBox: "Ladegrenze für diese Fahrt anheben", raising: "Die Grenze wird angehoben …", retry: "Erneut versuchen",
     raiseHint: "Frühestens 36 h vor der Abfahrt und erst, wenn die Fahrt davor gestartet ist. Zur Abfahrt wird sie zurückgesetzt.",
     raiseHow: "Zum Anheben die Fahrt bearbeiten.",
+    raiseHowCalendar: (marker) => `Zum Anheben im Kalender ein „+“ an die Zeile „${marker}:“ anhängen.`,
+    fromCalendar: (name) => `📅 ${name}`,
+    calendarHint: "Aus dem Kalender; dort ändern oder löschen.",
+    levelUnreadable: (marker) => `Der Ladestand in der Zeile „${marker}:“ ist nicht lesbar; es gilt der Standard-Ladestand.`,
+    calendarFailing: (name) => `Der Kalender ${name} ist nicht lesbar. Seine zuletzt bekannten Fahrten werden gezeigt und genutzt.`,
+    calendarNotRead: (name) => `Der Kalender ${name} wurde noch nicht gelesen.`,
     raiseOnly: (level) => `Die Grenze lässt sich höchstens auf ${level} % anheben.`,
     raisedTo: (level) => `Grenze auf ${level} % angehoben`,
     raiseLater: (limit, when) => `Die Grenze (${limit} %) wird für diese Fahrt am ${when} angehoben.`,
@@ -542,11 +554,14 @@ class EosCarPlannerCard extends HTMLElement {
   _renderLimits() {
     const t = this._t;
     const raised = this._data?.raised;
+    let html = (this._data?.calendars || [])
+      .filter((c) => c.state !== "ok")
+      .map((c) => `<div class="warn${c.state === "failing" ? " bad" : ""}">⚠ ${escapeHtml(t[c.state === "failing" ? "calendarFailing" : "calendarNotRead"](c.name))}</div>`)
+      .join("");
     if (!raised) {
-      this._el.limits.innerHTML = "";
+      this._el.limits.innerHTML = html;
       return;
     }
-    let html = "";
     if (raised.trips.length) {
       const trips = raised.trips
         .map((trip) => `${trip.name}, ${this._date(trip.departure)}, ${this._time(trip.departure)}${trip.source === "automatic" ? ` (${t.automatically})` : ""}`)
@@ -558,7 +573,7 @@ class EosCarPlannerCard extends HTMLElement {
     }
     if (!raised.trips.length && !raised.problems.length) {
       const waiting = raised.limits.filter((l) => l.value !== l.set);
-      html = waiting.map((l) => `<div class="raised">${escapeHtml(t.settingBack(l.name, round(l.set)))}</div>`).join("");
+      html += waiting.map((l) => `<div class="raised">${escapeHtml(t.settingBack(l.name, round(l.set)))}</div>`).join("");
     }
     for (const p of raised.problems) {
       const text = p.kind === "unavailable" ? t.problem.unavailable(p.name)
@@ -578,7 +593,9 @@ class EosCarPlannerCard extends HTMLElement {
     if (occ.limit_state === "planned") return line(t.raiseLater(limit, `${this._date(occ.raise_at)}, ${this._time(occ.raise_at)}`));
     if (occ.limit_state !== "over") return "";
     if (!this._data.warn) return line(t.neutralLimit(need, limit));
-    const how = !occ.raise_limit && this._data.can_edit && this._canRaise(occ.effective_level) ? ` ${t.raiseHow}` : "";
+    const how = occ.raise_limit || !this._canRaise(occ.effective_level) ? ""
+      : occ.source ? ` ${t.raiseHowCalendar(this._data.marker)}`
+      : this._data.can_edit ? ` ${t.raiseHow}` : "";
     return `<div class="warn">⚠ ${escapeHtml(t.overLimit(need, limit, occ.limit.name) + how)}</div>`;
   }
 
@@ -593,6 +610,7 @@ class EosCarPlannerCard extends HTMLElement {
     const data = this._data;
     const past = occ.departure <= now;
     const chips = [];
+    if (occ.source) chips.push(`<span class="chip" title="${escapeHtml(t.calendarHint)}">${escapeHtml(t.fromCalendar(occ.source_name))}</span>`);
     if (occ.recurring) chips.push(`<span class="chip">↻ ${escapeHtml(this._repeatText(data.trips[occ.uid]))}</span>`);
     if (occ.changed) {
       const moved = occ.day !== occ.departure.slice(0, 10) ? ` (${t.movedFrom(this._date(occ.day))})` : "";
@@ -612,14 +630,14 @@ class EosCarPlannerCard extends HTMLElement {
     if (occ.limit_state === "raised" && !occ.cancelled && !occ.skipped) chips.push(`<span class="chip">${t.raisedTo(round(occ.limit.level))}</span>`);
     const icon = (act, name, label) =>
       `<button class="icon" data-act="${act}" data-i="${index}" title="${label}" aria-label="${label}: ${escapeHtml(occ.name)}, ${this._date(occ.departure)}"><ha-icon icon="${name}"></ha-icon></button>`;
-    const acts = !data.can_edit ? "" : occ.cancelled
+    const acts = !data.can_edit || occ.source ? "" : occ.cancelled
       ? icon("restore", "mdi:restore", t.restore)
       : occ.skipped ? (past ? "" : icon("drive", "mdi:car-arrow-right", t.drive))
       : (occ.holiday && !occ.changed && !past ? icon("skip", "mdi:calendar-minus", t.skipAgain) : "") + icon("edit", "mdi:pencil", t.edit) + icon("cancel", "mdi:calendar-remove", t.cancelTrip);
     return `<div class="trip ${occ.cancelled ? "off" : past || occ.skipped ? "past" : ""}">
       <div class="time">${this._time(occ.departure)}</div>
       <div class="body"><div class="name">${escapeHtml(occ.name)}</div>
-        <div class="sub">🔋 ${level} · ${escapeHtml(back)}</div>${chips.join("")}</div>
+        <div class="sub">🔋 ${level} · ${escapeHtml(back)}</div>${chips.join("")}${occ.source && !past ? `<div class="note sub">${escapeHtml(t.calendarHint)}</div>` : ""}${occ.note === "level_unreadable" && !past ? `<div class="warn">⚠ ${escapeHtml(t.levelUnreadable(data.marker))}</div>` : ""}</div>
       <div class="acts">${acts}</div>${warn}</div>`;
   }
 
