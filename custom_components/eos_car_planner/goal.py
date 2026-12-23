@@ -1,4 +1,4 @@
-"""The charging goal the planner hands on: the same rules as the EOS package (eos/eos_to_eos.yaml). Pure Python.
+"""The charging goal the planner hands on: the same rules as the EOS package (eos/car_to_eos.yaml). Pure Python.
 
 EOS takes one goal per car: a level, a deadline, a maximum and the earliest start. Energiezentrale takes a departure
 and a level and passes them to EOS itself.

@@ -3,7 +3,7 @@
 import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers import device_registry as dr, entity_registry as er, issue_registry as ir
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
@@ -219,3 +219,40 @@ async def test_versions_match():
 
     manifest = Path(__file__).parent.parent / "custom_components/eos_car_planner/manifest.json"
     assert json.loads(manifest.read_text())["version"] == VERSION
+
+
+async def test_entry_from_before_the_rename(hass, entry, hass_storage, berlin):
+    """0.7.0 was "EOS Car Planner": trips, entity ids and an own title stay, the visible name changes."""
+    hass.config_entries.async_update_entry(entry, title="EOS Car Planner")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)}, name="EOS Car Planner"
+    )
+    er.async_get(hass).async_get_or_create(
+        "sensor", DOMAIN, f"{entry.entry_id}_next_departure", config_entry=entry, device_id=device.id,
+        suggested_object_id="eos_car_planner_next_departure",
+    )
+    trip = {
+        "uid": "abc", "name": "Office", "departure": "2026-12-16T07:00", "duration_min": 600, "level": None,
+        "days": [2], "until": None, "raise_limit": False, "skip_holidays": True, "exceptions": {},
+    }
+    hass_storage[STORAGE_KEY] = {"version": 1, "minor_version": 1, "key": STORAGE_KEY, "data": {"trips": [trip]}}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.title == "Car Planner for EOS"
+    assert dr.async_get(hass).async_get(device.id).name == "Car Planner for EOS"
+    assert hass.states.get(DEPARTURE).state == "2026-12-23T06:00:00+00:00"
+    for entity_id in (LEVEL, RETURN, LIMIT, CALENDAR):
+        assert hass.states.get(entity_id), entity_id
+    assert not [s.entity_id for s in hass.states.async_all() if "for_eos" in s.entity_id]
+    hass.config_entries.async_update_entry(entry, title="Our car")
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.title == "Our car"
+
+
+async def test_new_install_name_and_ids(hass):
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"warn": True, "auto_raise": False})
+    await hass.async_block_till_done()
+    assert result["title"] == "Car Planner for EOS"
+    for entity_id in (DEPARTURE, LEVEL, RETURN, LIMIT, CALENDAR):
+        assert hass.states.get(entity_id).attributes["friendly_name"].startswith("Car Planner for EOS"), entity_id

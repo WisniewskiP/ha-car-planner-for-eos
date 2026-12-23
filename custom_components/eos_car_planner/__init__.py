@@ -1,4 +1,4 @@
-"""EOS Car Planner: car trips that tell EOS when the car must be charged, and how far."""
+"""Car Planner for EOS: car trips that tell EOS when the car must be charged, and how far."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CARD_FILE, CARD_URL, DOMAIN, VERSION
+from .const import CARD_FILE, CARD_URL, DOMAIN, NAME, OLD_NAME, VERSION
 from .manager import TripManager, EosCarPlannerConfigEntry
 from .websocket import async_register_commands
 
@@ -29,6 +29,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: EosCarPlannerConfigEntry) -> bool:
+    if entry.title == OLD_NAME:  # a title the user chose stays
+        hass.config_entries.async_update_entry(entry, title=NAME)
     manager = TripManager(hass, entry)
     await manager.async_start()
     entry.runtime_data = manager

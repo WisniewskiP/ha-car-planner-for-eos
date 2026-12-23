@@ -1,0 +1,61 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The card with made-up trips: open this file in a browser, no Home Assistant needed. Nothing is saved.
+     ?lang=de  ?dark=1  ?form=1 (trip dialog open). The clock stands at Monday, 1 March 2027, 10:00 in Berlin. -->
+<title>Car Planner for EOS: card demo</title>
+<style>
+  body { margin: 0; padding: 12px; font-family: Roboto, "Segoe UI", sans-serif; background: #fafafa; }
+  eos-car-planner-card { display: block; max-width: 600px; margin: auto; --primary-color: #03a9f4; --primary-text-color: #212121;
+    --secondary-text-color: #727272; --card-background-color: #fff; --divider-color: #e0e0e0; --secondary-background-color: #f0f0f0; }
+  body.dark { background: #111; }
+  .dark eos-car-planner-card { --primary-text-color: #e1e1e1; --secondary-text-color: #9b9b9b; --card-background-color: #1c1c1c;
+    --divider-color: #444; --secondary-background-color: #2a2a2a; }
+</style>
+<body>
+<script>
+  const RealDate = Date;
+  const NOW = RealDate.parse("2027-03-01T10:00:00+01:00");
+  window.Date = class extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [NOW])); }
+    static now() { return NOW; }
+  };
+  customElements.define("ha-card", class extends HTMLElement { connectedCallback() {
+    this.style.cssText = "display:block;border-radius:12px;background:var(--card-background-color);border:1px solid var(--divider-color)"; } });
+  customElements.define("ha-icon", class extends HTMLElement { connectedCallback() {
+    this.textContent = { "mdi:pencil": "✎", "mdi:restore": "⟲", "mdi:car-arrow-right": "→" }[this.getAttribute("icon")] || "✕"; } });
+</script>
+<script src="../custom_components/eos_car_planner/frontend/eos-car-planner-card.js"></script>
+<script>
+  const query = new URLSearchParams(location.search);
+  if (query.has("dark")) document.body.classList.add("dark");
+  const de = query.get("lang") === "de";
+  const limit = { level: 80, name: de ? "Ladelimit" : "Charge limit" };
+  const trip = (uid, name, departure, back, extra) => ({
+    uid, day: departure.slice(0, 10), name, departure, return: back, level: null, effective_level: 80, limit_state: null, limit,
+    raise_limit: false, raise_at: null, recurring: false, changed: false, cancelled: false, holiday: null, skipped: false,
+    source: null, source_name: null, note: null, ...extra });
+  const office = de ? "Büro" : "Office";
+  const occurrences = [
+    trip("w", office, "2027-03-02T07:00", "2027-03-02T17:00", { recurring: true }),
+    trip("c", de ? "Training" : "Training", "2027-03-03T17:30", "2027-03-03T19:00",
+      { level: 40, effective_level: 40, source: "calendar.family", source_name: de ? "Familie" : "Family" }),
+    trip("w", office, "2027-03-04T07:00", "2027-03-04T17:00", { recurring: true, cancelled: true }),
+    trip("h", "Hamburg", "2027-03-06T09:00", "2027-03-07T18:00",
+      { level: 90, effective_level: 90, raise_limit: true, limit_state: "planned", raise_at: "2027-03-04T21:00", limit: { ...limit, level: 80 } }),
+  ];
+  const data = {
+    occurrences, default_level: 80, limit, highest_limit: 100, warn: true, auto_raise: false, level_presets: [60, 70, 80],
+    trips: { w: { name: office, departure: "2027-03-02T07:00", return: "2027-03-02T17:00", level: null, days: [1, 3], until: null, raise_limit: false, skip_holidays: true } },
+    length_presets: [120, 240, 1440], raised: null, holidays: { country: "DE", region: "HH" }, status: "ok",
+    calendars: [{ entity_id: "calendar.family", name: de ? "Familie" : "Family", state: "ok" }], marker: "Car", can_edit: true };
+  const states = {
+    "sensor.eos_car_planner_next_departure": { state: "2027-03-02T06:00:00+00:00", attributes: { status: "ok", trip: office } },
+    "sensor.eos_car_planner_needed_charge_level": { state: "80", attributes: { decisive_trip: { name: office, departure: "2027-03-02T07:00:00+01:00", level: 80 } } },
+    "sensor.my_car_battery_level": { state: "54", attributes: {} } };
+  const card = document.createElement("eos-car-planner-card");
+  card.setConfig({ soc_entity: "sensor.my_car_battery_level" });
+  card.hass = { states, config: { time_zone: "Europe/Berlin" }, locale: { language: de ? "de" : "en" },
+    callWS: async (message) => { if (message.type.endsWith("/list")) return data; throw { code: "demo", message: "Demo: nothing is saved" }; },
+    connection: { subscribeMessage: async () => () => {} } };
+  document.body.append(card);
+  if (query.has("form")) setTimeout(() => card._openForm("single", occurrences[3]), 200);
+</script>

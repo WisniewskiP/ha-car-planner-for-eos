@@ -63,7 +63,7 @@ def settings():
 
 @pytest.fixture
 def entry(hass, settings):
-    entry = MockConfigEntry(domain=DOMAIN, title="EOS Car Planner", data=settings)
+    entry = MockConfigEntry(domain=DOMAIN, title="Car Planner for EOS", data=settings)
     entry.add_to_hass(hass)
     return entry
 

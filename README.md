@@ -1,12 +1,25 @@
-# EOS Car Planner for Home Assistant
+# Car Planner for EOS
 
 > **Created by AI:** this integration, including its code, tests and documentation, was written by an AI (Claude, by Anthropic) under human direction. Please check it yourself before you rely on it for a car you need in the morning.
+>
+> **Not an official project:** Car Planner for EOS is an independent community project. It is not made, reviewed or supported by the makers of Akkudoktor EOS or by Home Assistant. "EOS" in the name only says what it works with.
 
 **When must my car be ready, and how far must it be charged?**
 
 Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far: through EOS's Home Assistant adapter, directly over EOS's API, or through [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (see [Where the plan goes](#where-the-plan-goes)). If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
 
-> Status: version 0.7.0, not published. Tested with automated tests and in a development Home Assistant with a **dummy** car. The modes "EOS directly" and "EOS Energiezentrale" (see [Where the plan goes](#where-the-plan-goes)) are tested automatically with a fake EOS and a fake Energiezentrale, and for a few minutes each in dev against EOS 0.4.0 and Energiezentrale (main of 19 December 2026); never in production. Trips from calendars (0.7.0) are tested automatically with a fake calendar and in dev with a Local Calendar, not yet with a CalDAV calendar. On 20 December 2026 a real car's limit was set from 80 to 90 % and back from Home Assistant: the entity took both values, but the car's app kept showing 80 %, so it is not confirmed that the car received it (the car was asleep after charging).
+> **Status:** version 0.8.0, early. Used in one home, with one car.
+>
+> - **Default mode, Home Assistant sensors:** EOS 0.4.1 has planned with the planner's values in a real home since 23 December 2026.
+> - **EOS directly and EOS Energiezentrale:** automated tests, plus a few minutes each in a development system (EOS 0.4.0, Energiezentrale's main branch of 19 December 2026). Never used for real charging.
+> - **Raising the charge limit:** automated tests and a simulated car. With a real car, Home Assistant accepted the new limit, but it is **not confirmed that the car follows it**. Try it with your car before you rely on it.
+> - **Trips from calendars:** automated tests, a Local Calendar, and CalDAV calendars.
+
+| The card | A trip that needs more than the limit | Dark, German |
+|---|---|---|
+| ![The card with four trips](images/card.png) | ![The trip dialog](images/trip-dialog.png) | ![The card in German, dark](images/card-dark-de.png) |
+
+The trips in the pictures are made up.
 
 ## What you can do
 
@@ -20,7 +33,7 @@ Plan car trips on a dashboard: single ones and repeating ones. The trips tell [A
 - **Quick choices:** buttons for the charge level (e.g. 60 %, 70 %, 80 %) and for the trip length (e.g. 2 h, 4 h, 1 day). A length button sets the return to the departure plus that time, in wall-clock time. Both lists are set in the settings.
 - **Public holidays:** a series can skip them, see below.
 - **List:** next 7 days, next 30 days, or your own number of days or date range. The browser remembers the filter.
-- **EOS box:** what EOS is aiming for now: charge level, departure, and which trip it comes from.
+- **Goal box:** the goal for the next trip: charge level, departure, and which trip it comes from. It can show what EOS reads instead, see the card options.
 - **Languages:** German and English, following the user's profile.
 - Home Assistant's own Calendar page shows the trips too, read-only. Edit them in the card.
 
@@ -28,9 +41,20 @@ After "this and all following", the series is two series: the part before and th
 
 ## Set-up
 
-1. Copy `custom_components/eos_car_planner` to `/config/custom_components/` and restart.
-2. Settings → Devices & services → Add integration → **EOS Car Planner**.
-3. Add the card **EOS Car Planner** to a dashboard (`type: custom:eos-car-planner-card`). The integration loads it by itself; no resource is needed. `dashboard/car-trips.json` is a ready-made dashboard.
+Needs Home Assistant 2026.12 or later.
+
+1. Install the files, one of the two ways:
+   - **HACS:** ⋮ → Custom repositories → add `https://github.com/WisniewskiP/ha-car-planner-for-eos` with the type *Integration*, then download **Car Planner for EOS**.
+   - **By hand:** copy `custom_components/eos_car_planner` to `/config/custom_components/`.
+
+   Then restart Home Assistant.
+2. Settings → Devices & services → Add integration → **Car Planner for EOS**.
+3. Add the card **Car Planner for EOS** to a dashboard (`type: custom:eos-car-planner-card`). The integration loads it by itself; no resource is needed. `dashboard/car-trips.json` is a ready-made dashboard.
+4. Tell EOS: see [Where the plan goes](#where-the-plan-goes). **Without this step EOS knows nothing about the trips.**
+
+If a phone shows "Configuration error" instead of the card after an installation or update, close the Home Assistant app completely and open it again.
+
+The folder, the entity ids and the card type say `eos_car_planner`: that was the first name, and changing them would break existing installations.
 
 The set-up and *Configure* (later) show the same settings. Changing them keeps the trips.
 
@@ -50,7 +74,13 @@ The set-up and *Configure* (later) show the same settings. Changing them keeps t
 | Marker word | Car | The word before the colon that marks an event as a trip. Upper or lower case does not matter. |
 | Send the plan to | Home Assistant sensors | Where the plan goes: see [Where the plan goes](#where-the-plan-goes). The two other choices ask further settings in a step of their own. |
 
-Card options (all optional): `title`, `departure_entity`, `level_entity` (what EOS reads), `soc_entity` (the car's charge level now).
+Card options, all optional:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `title` | Car trips | |
+| `departure_entity`, `level_entity` | the planner's own sensors | What the box at the top shows. With the package of [What EOS needs](#what-eos-needs), use `sensor.car_for_eos_next_departure` and `sensor.car_for_eos_min_soc_percentage`: the box then shows what EOS really reads, also the minimum level and the fallback. |
+| `soc_entity` | none | The car's charge level now, from your car's integration. |
 
 ## Public holidays
 
@@ -108,7 +138,7 @@ The setting **Send the plan to** has three choices. Only one is active, so a car
 
 | Choice | What happens | For |
 |---|---|---|
-| **Home Assistant sensors** (default) | The planner writes nothing. EOS reads the planner's sensors through its own Home Assistant adapter and the package `eos/eos_to_eos.yaml`. See [What EOS needs](#what-eos-needs). | EOS with its Home Assistant adapter |
+| **Home Assistant sensors** (default) | The planner writes nothing. EOS reads the planner's sensors through its own Home Assistant adapter and the package `eos/car_to_eos.yaml`. See [What EOS needs](#what-eos-needs). | EOS with its Home Assistant adapter |
 | **EOS directly** | The planner writes the car's four values into EOS itself, over EOS's web API. | EOS without the adapter for the car, e.g. next to Energiezentrale when Energiezentrale does **not** manage the car |
 | **EOS Energiezentrale** | The planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. | Energiezentrale manages the car and the wallbox |
 
@@ -139,11 +169,11 @@ The setting **Send the plan to** has three choices. Only one is active, so a car
 
 This section is for the default choice, **Home Assistant sensors**. For the other two see [Where the plan goes](#where-the-plan-goes).
 
-**A default EOS installation does not use the planner.** EOS only reads values from Home Assistant if you configure that, and it needs a car device. Everything below was set up by us. The entity names are our own, so no EOS default can contain them.
+**A default EOS installation does not use the planner.** EOS only reads values from Home Assistant if you configure that, and it needs a car device. You set up everything below yourself; no EOS default contains these entity names.
 
 The planner itself works without EOS: its sensors (see [Entities](#entities)) can feed any other optimiser.
 
-Version: written for EOS 0.4.0, the Home Assistant add-on, and Home Assistant 2026.12. EOS 0.4.0 has read these entities from Home Assistant since December 2026, filled by the older package without the planner. **With the planner's values, EOS has not run yet:** that is the switch-over in `INSTALL-PRODUCTION.md`, step 4.
+Written for the EOS Home Assistant add-on 0.4 and Home Assistant 2026.12.
 
 **1. In the EOS configuration** (`EOS.config.json`, or `PUT /v1/config`). `<car>` is any device id you choose.
 
@@ -154,24 +184,28 @@ Version: written for EOS 0.4.0, the Home Assistant add-on, and Home Assistant 20
 | `adapter/provider` | `["HomeAssistant"]` |
 | `adapter/homeassistant/config_entity_ids` | `devices/electric_vehicles/<car>/min_soc_deadline_datetime` → `sensor.car_for_eos_next_departure`<br>`…/min_soc_percentage` → `sensor.car_for_eos_min_soc_percentage`<br>`…/max_soc_percentage` → `sensor.car_for_eos_max_soc_percentage`<br>`…/charge_start_datetime` → `sensor.car_for_eos_charge_start` |
 | `adapter/homeassistant/device_measurement_entity_ids` | `<car>-soc-factor` → `sensor.car_for_eos_soc_factor` |
-| `ems/mode` | `OPTIMIZATION`, so that EOS plans regularly (ours: every 15 min) |
+| `ems/mode` | `OPTIMIZATION`, so that EOS plans regularly, e.g. every 15 min |
 
 Everything else in EOS (forecasts, prices, battery, household load) is independent of the planner.
 
 **2. In Home Assistant**
 
-- **The package `eos/eos_to_eos.yaml`** turns the planner's sensors into the `sensor.car_for_eos_*` values above: the deadline, the level within 36 h, the caps and the fallback. Only its car part (`Car for EOS …`, the "car planner ok" sensor and the notification) belongs to the planner. The battery and household-load parts are for our own installation; leave them out.
-- **Helpers** the package reads (our own, in a separate package): `input_number.car_for_eos_departure_soc` (default level), `input_number.car_for_eos_min_soc`, `input_number.car_for_eos_max_soc`, `input_datetime.car_for_eos_departure_time` and `input_datetime.car_for_eos_extra_departure` (fallback), and `input_datetime.car_for_eos_expected_arrival`.
-- **Entities from your car and wallbox,** whose names you replace in the package: the car's charge level (%), its charge limit (number), its location (device tracker), and whether the cable is plugged in.
+- **Copy the package `eos/car_to_eos.yaml`** to `/config/packages/`. It turns the planner's sensors into the `sensor.car_for_eos_*` values above: the deadline, the level within 36 h, the caps and the fallback. It brings its own helpers (default, minimum and maximum level, fallback departure, usual arrival). `configuration.yaml` must load packages:
 
-**3. Not included: carrying out the plan.** EOS only plans. It writes its decision for the car to `sensor.eos_<car>`, and something else has to start and stop the wallbox accordingly (for us, our own wallbox package).
+  ```yaml
+  homeassistant:
+    packages: !include_dir_named packages
+  ```
+- **Replace four entities in it** by those of your car and wallbox: charge level (`sensor.my_car_battery_level`), charge limit (`number.my_car_charge_limit`), location (`device_tracker.my_car`) and cable (`binary_sensor.my_car_plugged_in`). The top of the file explains each, also what to do without one.
+- Restart, and check that `binary_sensor.car_for_eos_car_planner_ok` is on.
+- In the planner's settings, choose `input_number.car_for_eos_departure_soc` as the default charge level and `input_number.car_for_eos_max_soc` as the planner's maximum.
+
+**3. Not included: carrying out the plan.** EOS only plans. It writes its decision for the car to `sensor.eos_<car>`, and something else has to start and stop the wallbox accordingly, e.g. your own automation.
 
 
 ```
-trips → sensor.eos_car_planner_* → eos/eos_to_eos.yaml → sensor.car_for_eos_* → EOS (configuration unchanged)
+trips → sensor.eos_car_planner_* → eos/car_to_eos.yaml → sensor.car_for_eos_* → EOS
 ```
-
-`eos/eos_to_eos.yaml` replaces the package file of the same name. The entity names and formats EOS reads stay the same.
 
 **Two trips close together.** EOS takes one deadline per car. The deadline is always the next departure. The charge level is the highest one of:
 
@@ -185,11 +219,11 @@ A later trip counts only up to the normal charge limit until the limit is raised
 
 **Other rules**
 
-- More than 36 h before the next trip, EOS only keeps the minimum level (`input_number.car_for_eos_min_soc`), as before. A trip never lowers that minimum.
-- The level is capped at the car's limit and `car_for_eos_max_soc`, as before. If a trip needs more, see [Raising the charge limit](#raising-the-charge-limit).
-- While the car is away, EOS may plan charging from the expected return of the trip under way. Without one: from `input_datetime.car_for_eos_expected_arrival`, as before.
+- More than 36 h before the next trip, EOS only keeps the minimum level (`input_number.car_for_eos_min_soc`). A trip never lowers that minimum.
+- The level is capped at the car's limit and `input_number.car_for_eos_max_soc`. If a trip needs more, see [Raising the charge limit](#raising-the-charge-limit).
+- While the car is away, EOS may plan charging from the expected return of the trip under way. Without one: from `input_datetime.car_for_eos_expected_arrival`.
 
-**Fallback.** When the planner is missing, stopped, or has lost its file, EOS gets a departure **every day** at `input_datetime.car_for_eos_departure_time` (or the one-off date, if that is earlier), with the default level. That charges too often rather than too little. `binary_sensor.car_for_eos_car_planner_ok` is then off, and a notification appears after 10 minutes. "No trips planned" is not a fault: EOS then keeps the minimum level.
+**Fallback.** When the planner is missing, stopped, or has lost its file, EOS gets a departure **every day** at `input_datetime.car_for_eos_departure_time`, with the default level. That charges too often rather than too little. `binary_sensor.car_for_eos_car_planner_ok` is then off, and a notification appears after 10 minutes. "No trips planned" is not a fault: EOS then keeps the minimum level.
 
 ## Good to know
 
@@ -251,12 +285,12 @@ docker build -f Dockerfile.test -t eos-car-planner-test .
 sh run-tests.sh
 ```
 
-181 tests:
+The tests:
 - `tests/test_model.py`: repeats, changed and cancelled occurrences, clock changes, choice of the next departure;
 - `tests/test_integration.py`: set-up, card commands, permissions, entities, calendar, restart, lost file;
 - `tests/test_limits.py`: raising and setting back with a simulated car: failures, changes by hand, restart, all combinations of the two options;
 - `tests/test_holidays.py`: public holidays: regions, "drive anyway", year change, settings;
-- `tests/test_eos_package.py`: the values EOS reads, from the real package file, and the fallback;
+- `tests/test_car_package.py`: the values EOS reads, from the real package file, and the fallback;
 - `tests/test_calendar_trips.py`: the marker line, events to trips (time zones, all-day, unknown return, ids);
 - `tests/test_calendar_source.py`: calendars inside Home Assistant with a fake calendar: read-only trips, changes and deletions follow, an unreachable calendar keeps its trips, restart, settings;
 - `tests/test_presets.py`: the quick-choice lists: parsing, the settings check, what the card gets;
@@ -264,4 +298,8 @@ sh run-tests.sh
 
 `py tools/fake_eos.py` is a fake EOS with one car for trying "EOS directly" in a development Home Assistant (reached from its container at `http://host.docker.internal:8599`).
 
-The card is tested by hand, see `CLAUDE.md`. Installing in production: `INSTALL-PRODUCTION.md`.
+The card has no automated tests. `tools/card_demo.html` shows it in a browser with made-up trips, without Home Assistant (`?lang=de`, `?dark=1`, `?form=1`). `py tools/screenshots.py` makes the pictures above from it.
+
+## Licence
+
+Apache License 2.0, see `LICENSE`. Copyright 2026 WisniewskiP.

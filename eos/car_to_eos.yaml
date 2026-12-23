@@ -1,0 +1,179 @@
+# Car Planner for EOS: the values EOS reads for the car.
+# Copy to /config/packages/car_to_eos.yaml (configuration.yaml needs "homeassistant: packages: !include_dir_named packages").
+#
+# Only for "Send the plan to: Home Assistant sensors". EOS must be set up to read these entities; see "What EOS
+# needs" in the README.
+#
+# 1. Replace these four entities by the ones of your car and wallbox (search for "my_car"):
+#      sensor.my_car_battery_level       charge level, %
+#      number.my_car_charge_limit        charge limit set in the car, %; without one, leave it: it then counts as 100 %
+#      device_tracker.my_car             "home" when the car is at home
+#      binary_sensor.my_car_plugged_in   "on" when the cable is plugged in; without one, leave it
+# 2. Check the start values of the helpers below. "initial" applies again after every restart, so change the values
+#    here, or delete the "initial" lines once you have set them in Home Assistant.
+#
+# Fallback, when the planner is missing, broken or has lost its trips: a departure every day at
+# input_datetime.car_for_eos_departure_time with the default charge level. That charges too often rather than too little.
+
+input_number:
+  car_for_eos_departure_soc:
+    name: "Car for EOS: default charge level at departure"
+    min: 30
+    max: 100
+    step: 5
+    initial: 80
+    unit_of_measurement: "%"
+  car_for_eos_min_soc:
+    name: "Car for EOS: minimum charge level"
+    min: 10
+    max: 80
+    step: 5
+    initial: 30
+    unit_of_measurement: "%"
+  car_for_eos_max_soc:
+    name: "Car for EOS: maximum charge level"
+    # No "initial" here: a restart would undo a limit the planner has raised for a trip. The first value is "min".
+    min: 80
+    max: 100
+    step: 5
+    unit_of_measurement: "%"
+
+input_datetime:
+  car_for_eos_departure_time:
+    name: "Car for EOS: fallback departure"
+    has_date: false
+    has_time: true
+    initial: "07:00:00"
+  car_for_eos_expected_arrival:
+    name: "Car for EOS: usual arrival at home"
+    has_date: false
+    has_time: true
+    initial: "18:00:00"
+
+template:
+  - binary_sensor:
+      - name: "Car for EOS car planner ok"
+        unique_id: car_for_eos_car_planner_ok
+        # off = the fallback is used. "No trip planned" is ok; missing, stopped or lost trips are not.
+        state: >
+          {% set d = as_datetime(states('sensor.eos_car_planner_next_departure'), none) %}
+          {{ is_state_attr('sensor.eos_car_planner_next_departure', 'status', 'ok')
+             and (d is none or d > now() - timedelta(minutes=5)) }}
+
+  - sensor:
+      - name: "Car for EOS SoC factor"
+        unique_id: car_for_eos_soc_factor
+        state_class: measurement
+        availability: "{{ has_value('sensor.my_car_battery_level') }}"
+        state: "{{ (states('sensor.my_car_battery_level') | float / 100) | round(4) }}"
+
+      - name: "Car for EOS next departure"
+        unique_id: car_for_eos_next_departure
+        # ISO date-time of the next trip. Without any trip it is 7 days ahead, i.e. beyond the horizon,
+        # so EOS only has to keep the minimum SoC. Planner not OK -> fallback (see top).
+        state: >
+          {% set n = now() %}
+          {% if is_state('binary_sensor.car_for_eos_car_planner_ok', 'on') %}
+            {% set p = as_datetime(states('sensor.eos_car_planner_next_departure'), none) %}
+            {% set dep = as_local(p) if p is not none else n.replace(second=0, microsecond=0) + timedelta(days=7) %}
+          {% else %}
+            {% set t = states('input_datetime.car_for_eos_departure_time') %}
+            {% set t = t if ':' in t else '07:00:00' %}
+            {% set dep = n.replace(hour=t.split(':')[0] | int, minute=t.split(':')[1] | int, second=0, microsecond=0) %}
+            {% set dep = dep if dep > n else dep + timedelta(days=1) %}
+          {% endif %}
+          {{ dep.isoformat() }}
+        attributes:
+          trip: >
+            {% if is_state('binary_sensor.car_for_eos_car_planner_ok', 'on') %}
+              {{ state_attr('sensor.eos_car_planner_next_departure', 'trip') or 'none' }}
+            {% else %}fallback{% endif %}
+
+      - name: "Car for EOS hours to departure"
+        unique_id: car_for_eos_hours_to_departure
+        unit_of_measurement: h
+        state: >
+          {% set d = as_datetime(states('sensor.car_for_eos_next_departure')) %}
+          {{ ((as_timestamp(d) - as_timestamp(now())) / 3600) | round(1) if d else 168 }}
+
+      - name: "Car for EOS min SoC percentage"
+        unique_id: car_for_eos_min_soc_percentage
+        unit_of_measurement: "%"
+        # The level of the planned trips applies when the next one is inside the planning window (36 h),
+        # otherwise only the comfort minimum. The planner already looks at all trips of the next 36 h.
+        state: >
+          {% set h = states('sensor.car_for_eos_hours_to_departure') | float(168) %}
+          {% set target = states('input_number.car_for_eos_departure_soc') | float(80) %}
+          {% if is_state('binary_sensor.car_for_eos_car_planner_ok', 'on') %}
+            {% set target = states('sensor.eos_car_planner_needed_charge_level') | float(target) %}
+          {% endif %}
+          {% set minimum = states('input_number.car_for_eos_min_soc') | float(30) %}
+          {% set maximum = [states('input_number.car_for_eos_max_soc') | float(90), states('number.my_car_charge_limit') | float(100)] | min %}
+          {{ ([[target, minimum] | max if h <= 36 else minimum, maximum] | min) | int }}
+
+      - name: "Car for EOS max SoC percentage"
+        unique_id: car_for_eos_max_soc_percentage
+        unit_of_measurement: "%"
+        # never above the charge limit set in the car
+        state: >
+          {% set lim = states('number.my_car_charge_limit') | float(100) %}
+          {{ ([states('input_number.car_for_eos_max_soc') | float(90), lim] | min) | int }}
+
+      - name: "Car for EOS charge start"
+        unique_id: car_for_eos_charge_start
+        # Assumption: the car is plugged in whenever it is home.
+        # Home or plugged in -> it may charge now; away -> from the expected return on: the one planned for
+        # the trip under way, else the usual arrival time. Late, or not before the next departure -> in 1 h.
+        state: >
+          {% set n = now().replace(second=0, microsecond=0) %}
+          {% set home = is_state('device_tracker.my_car', 'home') or is_state('binary_sensor.my_car_plugged_in', 'on') %}
+          {% if home %}
+            {{ (n - timedelta(minutes=10)).isoformat() }}
+          {% else %}
+            {% set t = states('input_datetime.car_for_eos_expected_arrival') %}
+            {% set hh = t.split(':')[0] | int(18) %}
+            {% set mm = t.split(':')[1] | int(0) %}
+            {% set arr = n.replace(hour=hh, minute=mm) %}
+            {% if is_state('binary_sensor.car_for_eos_car_planner_ok', 'on') and is_state_attr('sensor.eos_car_planner_expected_return', 'under_way', true) %}
+              {% set r = as_datetime(states('sensor.eos_car_planner_expected_return'), none) %}
+              {% set arr = as_local(r) if r is not none else arr %}
+            {% endif %}
+            {% set dep = as_datetime(states('sensor.car_for_eos_next_departure'), none) %}
+            {{ (arr if arr > n and (dep is none or arr < dep) else n + timedelta(hours=1)).isoformat() }}
+          {% endif %}
+
+automation:
+  - id: car_for_eos_car_planner_fallback_notice
+    alias: "EOS EV: car planner not working -> notify"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.car_for_eos_car_planner_ok
+        to: "on"
+      - trigger: state
+        entity_id: binary_sensor.car_for_eos_car_planner_ok
+        to: "off"
+        for: "00:10:00"
+      - trigger: time_pattern  # also when it was already off at the start
+        minutes: 0
+    actions:
+      - choose:
+          - conditions: "{{ is_state('binary_sensor.car_for_eos_car_planner_ok', 'on') }}"
+            sequence:
+              - action: persistent_notification.dismiss
+                data: { notification_id: car_for_eos_car_planner }
+          - conditions:
+              - condition: state
+                entity_id: binary_sensor.car_for_eos_car_planner_ok
+                state: "off"
+                for: "00:10:00"
+            sequence:
+              - action: persistent_notification.create
+                data:
+                  notification_id: car_for_eos_car_planner
+                  title: "Car trips: fallback active"
+                  message: >-
+                    The car planner is not working. EOS now plans a departure every day at
+                    {{ states('input_datetime.car_for_eos_departure_time')[:5] }} with
+                    {{ states('input_number.car_for_eos_departure_soc') | int(80) }} %.
+                    Planned trips at other times are not known to EOS.

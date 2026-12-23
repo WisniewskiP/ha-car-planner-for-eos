@@ -1,14 +1,14 @@
 {
   "domain": "eos_car_planner",
-  "name": "EOS Car Planner",
-  "codeowners": [],
+  "name": "Car Planner for EOS",
+  "codeowners": ["@WisniewskiP"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "websocket_api"],
-  "documentation": "https://github.com/",
+  "documentation": "https://github.com/WisniewskiP/ha-car-planner-for-eos",
   "integration_type": "service",
   "iot_class": "calculated",
-  "issue_tracker": "https://github.com/",
+  "issue_tracker": "https://github.com/WisniewskiP/ha-car-planner-for-eos/issues",
   "requirements": ["holidays>=0.60"],
   "single_config_entry": true,
-  "version": "0.7.0"
+  "version": "0.8.0"
 }

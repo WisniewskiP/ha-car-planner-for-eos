@@ -152,7 +152,7 @@ def entry(hass) -> MockConfigEntry:
     hass.states.async_set("input_number.car_for_eos_max_soc", "90")
     hass.states.async_set("number.my_car_charge_limit", "100")
     entry = MockConfigEntry(
-        domain=DOMAIN, title="EOS Car Planner",
+        domain=DOMAIN, title="Car Planner for EOS",
         data={**LIMITS, "output": "eos", "eos_url": EOS, "eos_car": "my_car"},
     )
     entry.add_to_hass(hass)
@@ -277,7 +277,7 @@ def ez(hass):
 @pytest.fixture
 def ez_entry(hass) -> MockConfigEntry:
     entry = MockConfigEntry(
-        domain=DOMAIN, title="EOS Car Planner",
+        domain=DOMAIN, title="Car Planner for EOS",
         data={
             **LIMITS, "output": "energiezentrale",
             "ez_schedule_entity": EZ["select"], "ez_departure_entity": EZ["text"], "ez_level_entity": EZ["number"],

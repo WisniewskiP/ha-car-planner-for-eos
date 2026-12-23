@@ -61,6 +61,7 @@ from .const import (
     DOMAIN,
     EZ_DOMAIN,
     EZ_KEYS,
+    NAME,
     OUTPUT_EOS,
     OUTPUT_EZ,
     OUTPUT_SENSORS,
@@ -292,7 +293,7 @@ class EosCarPlannerConfigFlow(_OutputSteps, ConfigFlow, domain=DOMAIN):
         errors = _region_errors(user_input)
         if schema and (user_input is None or errors):
             return self.async_show_form(step_id="region", data_schema=schema, errors=errors)
-        return self.async_create_entry(title="EOS Car Planner", data={**self._settings, **(user_input or {})})
+        return self.async_create_entry(title=NAME, data={**self._settings, **(user_input or {})})
 
     @staticmethod
     @callback

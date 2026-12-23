@@ -1,10 +1,10 @@
 {
-  "title": "EOS Car Planner",
+  "title": "Car Planner for EOS",
   "config": {
     "step": {
       "user": {
-        "title": "EOS Car Planner",
-        "description": "Plant Autofahrten und sagt EOS, bis wann das Auto geladen sein muss. Fahrten werden in der Karte \"EOS Car Planner\" auf einem Dashboard eingetragen.",
+        "title": "Car Planner for EOS",
+        "description": "Plant Autofahrten und sagt EOS, bis wann das Auto geladen sein muss. Fahrten werden in der Karte \"Car Planner for EOS\" auf einem Dashboard eingetragen.",
         "data": {
           "default_level_entity": "Standard-Ladestand",
           "car_limit_entity": "Ladegrenze des Autos",
@@ -79,7 +79,7 @@
       }
     },
     "abort": {
-      "single_instance_allowed": "Bereits eingerichtet. Es kann nur einen EOS Car Planner geben."
+      "single_instance_allowed": "Bereits eingerichtet. Es kann Car Planner for EOS nur einmal geben."
     },
     "error": {
       "car_limit_needed": "Wähle zuerst die Ladegrenze des Autos, oder schalte das aus.",
@@ -96,7 +96,7 @@
   "options": {
     "step": {
       "init": {
-        "title": "EOS Car Planner",
+        "title": "Car Planner for EOS",
         "data": {
           "default_level_entity": "Standard-Ladestand",
           "car_limit_entity": "Ladegrenze des Autos",
@@ -238,11 +238,11 @@
     },
     "delivery_conflict_eos": {
       "title": "Etwas anderes ändert das Ziel des Autos in EOS",
-      "description": "Der Planer hat das Ziel des Autos in EOS geschrieben, und es wurde innerhalb einer Stunde dreimal zurückgeändert. Wahrscheinlich liest der Home-Assistant-Adapter von EOS noch die Werte des Autos, oder die Energiezentrale verwaltet das Auto. Der Planer schreibt nicht mehr. Entferne den anderen Schreiber und lade EOS Car Planner neu."
+      "description": "Der Planer hat das Ziel des Autos in EOS geschrieben, und es wurde innerhalb einer Stunde dreimal zurückgeändert. Wahrscheinlich liest der Home-Assistant-Adapter von EOS noch die Werte des Autos, oder die Energiezentrale verwaltet das Auto. Der Planer schreibt nicht mehr. Entferne den anderen Schreiber und lade Car Planner for EOS neu."
     },
     "delivery_conflict_energiezentrale": {
       "title": "Etwas anderes ändert das Ziel der Energiezentrale",
-      "description": "Der Planer hat das Ziel der Energiezentrale gesetzt, und es wurde innerhalb einer Stunde dreimal zurückgeändert, z. B. von einer Automation oder von Hand. Der Planer hat angehalten. Entferne den anderen Schreiber und lade EOS Car Planner neu."
+      "description": "Der Planer hat das Ziel der Energiezentrale gesetzt, und es wurde innerhalb einer Stunde dreimal zurückgeändert, z. B. von einer Automation oder von Hand. Der Planer hat angehalten. Entferne den anderen Schreiber und lade Car Planner for EOS neu."
     },
     "energiezentrale_goal_list": {
       "title": "Die Energiezentrale nutzt eine Liste von Ladezielen",
@@ -250,7 +250,7 @@
     },
     "calendar_unreachable": {
       "title": "Ein Kalender ist nicht lesbar",
-      "description": "Der EOS Car Planner kann {calendars} seit über 30 Minuten nicht lesen. Seine zuletzt bekannten Fahrten gelten weiter. Bitte die Kalender-Integration prüfen."
+      "description": "Car Planner for EOS kann {calendars} seit über 30 Minuten nicht lesen. Seine zuletzt bekannten Fahrten gelten weiter. Bitte die Kalender-Integration prüfen."
     }
   },
   "selector": {

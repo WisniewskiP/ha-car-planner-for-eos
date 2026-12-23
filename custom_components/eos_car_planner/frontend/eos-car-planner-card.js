@@ -1,10 +1,10 @@
-/* EOS Car Planner card. Served and loaded by the eos_car_planner integration; no dashboard resource needed.
+/* Car Planner for EOS: the card. Served and loaded by the eos_car_planner integration; no dashboard resource needed.
  *
  *   type: custom:eos-car-planner-card
  *   title: Car trips                                          (optional)
- *   departure_entity: sensor.car_for_eos_next_departure           (optional, what EOS reads)
- *   level_entity: sensor.car_for_eos_min_soc_percentage           (optional, what EOS reads)
- *   soc_entity: sensor.my_car_battery_level    (optional)
+ *   departure_entity: sensor.car_for_eos_next_departure       (optional, what EOS reads; default: the planner's own)
+ *   level_entity: sensor.car_for_eos_min_soc_percentage       (optional, what EOS reads; default: the planner's own)
+ *   soc_entity: sensor.my_car_battery_level                   (optional, the car's charge level now; default: none)
  *
  * All trip times are wall-clock times of the house ("2026-12-16T07:00"). They are formatted as UTC, so the
  * time zone of the phone never shifts them.
@@ -26,6 +26,7 @@ const TEXT = {
     eosNoTrip: (level) => `No trip planned. EOS keeps at least ${level} %.`,
     eosFallback: (level, when) => `Fallback, because the car planner is not working: ${level} % by ${when}`,
     eosMissing: "The EOS values are not available.",
+    planTitle: "Goal for the next trip", planMissing: "The planner's values are not available.", planNone: "No trip planned.",
     decisive: (level, name, when) => `The level comes from a later trip: ${name}, ${when}, needs ${level} %.`,
     carNow: (soc) => `Car now: ${soc} %`,
     inTime: (t) => `in ${t}`,
@@ -98,14 +99,15 @@ const TEXT = {
     nextDays: "Nächste Tage", from: "Von", to: "Bis", days: "Tage",
     none: "Keine Fahrten in diesem Zeitraum.",
     loading: "Lädt …",
-    notRunning: "Der EOS Car Planner läuft nicht. EOS nutzt die Ersatzregel: jeden Tag eine Abfahrt.",
+    notRunning: "Car Planner for EOS läuft nicht. EOS nutzt die Ersatzregel: jeden Tag eine Abfahrt.",
     lost: "Die gespeicherten Fahrten fehlen. EOS nutzt die Ersatzregel (jeden Tag eine Abfahrt), bis eine Fahrt gespeichert wird. Fahrten neu eintragen oder Backup einspielen.",
     eosTitle: "EOS lädt auf",
     eosTarget: (level, when) => `${level} % bis ${when}`,
     eosFar: (when, level) => `Nächste Fahrt: ${when}. Sie ist mehr als 36 h entfernt, daher hält EOS vorerst nur mindestens ${level} %.`,
     eosNoTrip: (level) => `Keine Fahrt geplant. EOS hält mindestens ${level} %.`,
-    eosFallback: (level, when) => `Ersatzregel, weil der EOS Car Planner nicht funktioniert: ${level} % bis ${when}`,
+    eosFallback: (level, when) => `Ersatzregel, weil Car Planner for EOS nicht funktioniert: ${level} % bis ${when}`,
     eosMissing: "Die EOS-Werte sind nicht verfügbar.",
+    planTitle: "Ziel für die nächste Fahrt", planMissing: "Die Werte des Planers sind nicht verfügbar.", planNone: "Keine Fahrt geplant.",
     decisive: (level, name, when) => `Der Ladestand kommt von einer späteren Fahrt: ${name}, ${when}, braucht ${level} %.`,
     carNow: (soc) => `Auto jetzt: ${soc} %`,
     inTime: (t) => `in ${t}`,
@@ -254,6 +256,9 @@ const weekday = (day) => (asUtc(day).getUTCDay() + 6) % 7;
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 const round = (value) => Math.round(Number(value));
 
+const OWN_DEPARTURE = "sensor.eos_car_planner_next_departure";
+const OWN_LEVEL = "sensor.eos_car_planner_needed_charge_level";
+
 class EosCarPlannerCard extends HTMLElement {
   static getStubConfig() {
     return {};
@@ -261,9 +266,8 @@ class EosCarPlannerCard extends HTMLElement {
 
   setConfig(config) {
     this._config = {
-      departure_entity: "sensor.car_for_eos_next_departure",
-      level_entity: "sensor.car_for_eos_min_soc_percentage",
-      soc_entity: "sensor.my_car_battery_level",
+      departure_entity: OWN_DEPARTURE,
+      level_entity: OWN_LEVEL,
       ...config,
     };
     this._filter = { mode: "week", count: 14, from: "", to: "", ...this._loadFilter() };
@@ -295,8 +299,7 @@ class EosCarPlannerCard extends HTMLElement {
       return;
     }
     const c = this._config;
-    const watched = [c.departure_entity, c.level_entity, c.soc_entity, "sensor.eos_car_planner_needed_charge_level",
-      "sensor.eos_car_planner_next_departure", "binary_sensor.eos_car_planner_charge_limit_too_low"];
+    const watched = [c.departure_entity, c.level_entity, c.soc_entity, OWN_LEVEL, OWN_DEPARTURE, "binary_sensor.eos_car_planner_charge_limit_too_low"];
     if (watched.some((id) => before.states[id] !== hass.states[id])) {
       this._renderEos();
       // levels, limits or the next trip changed, or the planner came back: the list may be different
@@ -469,28 +472,32 @@ class EosCarPlannerCard extends HTMLElement {
     const level = states[c.level_entity];
     const soc = states[c.soc_entity];
     const known = (s) => s && !["unknown", "unavailable"].includes(s.state);
+    // the planner's own values say what the trip needs, not what EOS does with it
+    const own = c.departure_entity === OWN_DEPARTURE;
     let html;
-    if (!known(departure) || !known(level)) {
-      html = `<div class="note">${t.eosMissing}</div>`;
+    if (own && departure?.state === "unknown" && departure.attributes.status === "ok") {
+      html = `<div>${t.planNone}</div>`;
+    } else if (!known(departure) || !known(level)) {
+      html = `<div class="note">${own ? t.planMissing : t.eosMissing}</div>`;
     } else {
       const local = this._local(departure.state);
       const when = `${this._date(local)}, ${this._time(local)}`;
       const hours = (new Date(departure.state) - Date.now()) / 3600000;
       const left = hours < 1 ? `${Math.max(0, Math.round(hours * 60))} min` : `${Math.round(hours)} h`;
       const percent = round(level.state);
-      const planned = known(states["sensor.eos_car_planner_next_departure"]);
+      const planned = known(states[OWN_DEPARTURE]);
       const trip = departure.attributes.trip;
       if (trip === "fallback") {
         html = `<div class="warn">${escapeHtml(t.eosFallback(percent, when))}</div>`;
       } else if (!planned) {
         html = `<div>${escapeHtml(t.eosNoTrip(percent))}</div>`;
-      } else if (hours > 36) {
+      } else if (!own && hours > 36) {
         html = `<div>${escapeHtml(t.eosFar(`${trip}, ${when}`, percent))}</div>`;
       } else {
-        html = `<div class="label">${t.eosTitle}</div>
+        html = `<div class="label">${own ? t.planTitle : t.eosTitle}</div>
           <div class="target">${escapeHtml(t.eosTarget(percent, when))}</div>
           <div class="note">${escapeHtml(trip)} · ${t.inTime(left)}</div>`;
-        const needed = states["sensor.eos_car_planner_needed_charge_level"];
+        const needed = states[OWN_LEVEL];
         const decisive = needed?.attributes.decisive_trip;
         if (decisive && new Date(decisive.departure).getTime() !== new Date(departure.state).getTime()) {
           const later = this._local(decisive.departure);
@@ -941,7 +948,7 @@ if (!customElements.get("eos-car-planner-card")) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "eos-car-planner-card",
-    name: "EOS Car Planner",
+    name: "Car Planner for EOS",
     description: "Plan car trips for EOS: single and repeating, with edit and cancel.",
   });
 }

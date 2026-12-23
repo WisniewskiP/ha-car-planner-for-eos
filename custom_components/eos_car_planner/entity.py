@@ -8,7 +8,7 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import DOMAIN, NAME
 from .manager import TripManager
 from .model import Occurrence, to_instant
 
@@ -27,7 +27,7 @@ class TripEntity(Entity):
         self.entity_id = f"{domain}.{DOMAIN}_{key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, manager.entry.entry_id)},
-            name="EOS Car Planner",
+            name=NAME,
             entry_type=DeviceEntryType.SERVICE,
         )
 

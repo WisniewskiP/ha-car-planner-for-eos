@@ -67,7 +67,7 @@ async def calendars(hass):
 def entry(hass):
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="EOS Car Planner",
+        title="Car Planner for EOS",
         data={"calendars": [FAMILY, WORK], "calendar_marker": "Car"},
     )
     entry.add_to_hass(hass)

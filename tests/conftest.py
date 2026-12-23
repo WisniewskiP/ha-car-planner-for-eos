@@ -31,10 +31,10 @@ async def berlin(hass):
 
 @pytest.fixture
 def entry(hass) -> MockConfigEntry:
-    """The planner with the production settings, not set up yet."""
+    """The planner with a car limit and a maximum of its own, not set up yet."""
     entry = MockConfigEntry(
         domain=DOMAIN,
-        title="EOS Car Planner",
+        title="Car Planner for EOS",
         data={
             "default_level_entity": "input_number.car_for_eos_departure_soc",
             "car_limit_entity": "number.my_car_charge_limit",

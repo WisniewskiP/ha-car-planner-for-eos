@@ -42,7 +42,7 @@ square.paste(icon, ((side - icon.width) // 2, (side - icon.height) // 2))
 save(square, "icon", 256)
 
 for name, colour in (("logo", "#37474F"), ("dark_logo", "#ECEFF1")):
-    html = (f'<div style="display:flex;align-items:center;gap:40px;width:3600px"><div style="width:800px;flex:none">{drawing}</div>'
+    html = (f'<div style="display:flex;align-items:center;gap:40px;width:4400px"><div style="width:800px;flex:none">{drawing}</div>'
             f'<div style="font:600 300px Segoe UI,sans-serif;color:{colour};white-space:nowrap;padding-top:60px">'
-            'EOS Car <span style="color:#1F6FEB">Planner</span></div></div>')
-    save(render(html, 3600, 900), name, 200)
+            'Car <span style="color:#1F6FEB">Planner</span> for EOS</div></div>')
+    save(render(html, 4400, 900), name, 200)

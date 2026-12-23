@@ -1,9 +1,11 @@
-"""Constants of the EOS Car Planner."""
+"""Constants of Car Planner for EOS."""
 
 from datetime import timedelta
 
-DOMAIN = "eos_car_planner"
-VERSION = "0.7.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+DOMAIN = "eos_car_planner"  # with the folder, entity ids, card type and storage: from the first name, never change
+NAME = "Car Planner for EOS"
+OLD_NAME = "EOS Car Planner"  # until 0.7.0
+VERSION = "0.8.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
