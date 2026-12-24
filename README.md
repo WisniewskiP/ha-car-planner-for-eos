@@ -12,7 +12,7 @@ Plan car trips on a dashboard: single ones and repeating ones. The trips tell [A
 >
 > - **Default mode, Home Assistant sensors:** EOS 0.4.1 has planned with the planner's values in a real home since 23 December 2026.
 > - **EOS directly and EOS Energiezentrale:** automated tests, plus a few minutes each in a development system (EOS 0.4.0, Energiezentrale's main branch of 19 December 2026). Never used for real charging.
-> - **Raising the charge limit:** automated tests and a simulated car. In the one real test (a Škoda, limit raised from 80 to 90 %), Home Assistant showed the new limit, but **the car still stopped at 80 %**; the cause is not known yet. Try it with your car before you rely on it.
+> - **Raising the charge limit:** automated tests and a simulated car. In the one real test (a Škoda, limit raised from 80 to 90 %), Home Assistant showed the new limit, but **the car still stopped at 80 %**. It went on charging only after the limit for the home location was set to 90 % in the car's app. Home Assistant's Škoda integration cannot change that limit (as of December 2026). If your car has charge limits per location, check them, and try it with your car before you rely on it.
 > - **Trips from calendars:** automated tests, a Local Calendar, and CalDAV calendars.
 
 | The card | A trip that needs more than the limit | Dark, German |
