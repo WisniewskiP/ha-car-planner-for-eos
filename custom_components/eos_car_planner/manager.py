@@ -29,6 +29,7 @@ from .const import (
     CONF_EZ_LEVEL,
     CONF_EZ_SCHEDULE,
     CONF_FALLBACK_TIME,
+    CONF_HAND_LIMIT,
     CONF_HOME_ENTITY,
     CONF_INITIALIZED,
     CONF_LENGTH_PRESETS,
@@ -290,6 +291,11 @@ class TripManager:
     @property
     def warn(self) -> bool:
         return self._option(CONF_WARN) is not False
+
+    @property
+    def hand_limit(self) -> float | None:
+        """The limit set in the car's app. The planner cannot read or change it; the card marks trips above it."""
+        return self._option(CONF_HAND_LIMIT)
 
     @property
     def auto_raise(self) -> bool:

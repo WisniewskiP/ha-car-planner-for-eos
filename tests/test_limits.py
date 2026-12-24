@@ -566,5 +566,24 @@ async def test_limit_changes_while_a_trip_is_planned(hass, limits, car, planner,
     assert (await occurrence(ws, uid))["limit_state"] is None
 
 
+async def test_limit_set_in_the_cars_app(hass, limits, car, planner, ws, entry):
+    """It is only passed on to the card; the planner's own limits work as before."""
+    assert (await listing(ws))["hand_limit"] is None
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    base = {"car_limit_entity": CAR, "max_level_entity": PLANNER, "warn": True, "auto_raise": False}
+    await hass.config_entries.options.async_configure(form["flow_id"], {**base, "hand_limit": 80})
+    await hass.async_block_till_done()
+    assert (await listing(ws))["hand_limit"] == 80
+    uid = await add(hass, ws)
+    await tick(ws, uid)
+    await settle(hass)
+    assert (await occurrence(ws, uid))["limit_state"] == "raised"
+    assert (await listing(ws))["hand_limit"] == 80  # the card still marks the trip: only the user can change this one
+    form = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(form["flow_id"], base)  # field emptied
+    await hass.async_block_till_done()
+    assert (await listing(ws))["hand_limit"] is None
+
+
 def test_departure_is_in_twenty_hours():
     assert datetime.fromisoformat(FAR["departure"]) - datetime(2026, 12, 16, 12) == timedelta(hours=20)

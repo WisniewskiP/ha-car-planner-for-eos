@@ -8,11 +8,11 @@
 
 Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far: through EOS's Home Assistant adapter, directly over EOS's API, or through [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (see [Where the plan goes](#where-the-plan-goes)). If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
 
-> **Status:** version 0.8.0, early. Used in one home, with one car.
+> **Status:** version 0.9.0, early. Used in one home, with one car.
 >
 > - **Default mode, Home Assistant sensors:** EOS 0.4.1 has planned with the planner's values in a real home since 23 December 2026.
 > - **EOS directly and EOS Energiezentrale:** automated tests, plus a few minutes each in a development system (EOS 0.4.0, Energiezentrale's main branch of 19 December 2026). Never used for real charging.
-> - **Raising the charge limit:** automated tests and a simulated car. In the one real test (a Škoda, limit raised from 80 to 90 %), Home Assistant showed the new limit, but **the car still stopped at 80 %**. It went on charging only after the limit for the home location was set to 90 % in the car's app. Home Assistant's Škoda integration cannot change that limit (as of December 2026). If your car has charge limits per location, check them, and try it with your car before you rely on it.
+> - **Raising the charge limit:** automated tests and a simulated car. In the one real test (a Škoda, limit raised from 80 to 90 %), Home Assistant showed the new limit, but **the car still stopped at 80 %**. It went on charging only after the limit for the home location was set to 90 % in the car's app. Home Assistant's Škoda integration cannot change that limit (as of December 2026). If your car has charge limits per location, use the setting "Limit set in the car's app", and try it with your car before you rely on it.
 > - **Trips from calendars:** automated tests, a Local Calendar, and CalDAV calendars.
 
 | The card | A trip that needs more than the limit | Dark, German |
@@ -65,6 +65,7 @@ The set-up and *Configure* (later) show the same settings. Changing them keeps t
 | Default charge level | – | Entity (number or sensor, in %) used for trips without their own charge level. Empty: 80 %. |
 | Car's charge limit | – | The number entity that sets how far the car charges, from your car's integration. Needed to raise the limit for a trip. **Empty: the planner never changes anything.** |
 | Planner's maximum charge level | – | The number entity with the highest level your energy planner (EOS) uses for the car, if there is one. The lower of the two limits counts, so both are raised and set back together. |
+| Limit set in the car's app | – | For cars whose limit Home Assistant cannot change, for example a limit per location. Enter the value set in the app, e.g. 80: the card then marks every trip that needs more in orange, with the level to set in the app. The planner cannot see or change this limit, so the mark stays until departure. It only reminds you; the other limits work as before. Empty: no marks. |
 | Show a warning when a trip needs more than the limit | on | Off: the list only says neutrally what is needed and what the limit is. The checkbox in the trip is there either way. **Off, and not raising automatically, means such a trip starts with too little charge and nobody warns you.** Failures are always shown. |
 | Raise the limit automatically | off | For every trip that needs more, without ticking it in the trip. Needs the car's charge limit. |
 | Country, then region, for public holidays | Home Assistant's country; region not chosen | Whose holidays a series can skip. Until you choose a region, only nationwide holidays are known. |

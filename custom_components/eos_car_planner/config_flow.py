@@ -43,6 +43,7 @@ from .const import (
     CONF_EZ_LEVEL,
     CONF_EZ_SCHEDULE,
     CONF_FALLBACK_TIME,
+    CONF_HAND_LIMIT,
     CONF_HOME_ENTITY,
     CONF_LENGTH_PRESETS,
     CONF_LEVEL_PRESETS,
@@ -73,7 +74,7 @@ from .public_holidays import NATIONWIDE, countries, regions
 READABLE = EntitySelector(EntitySelectorConfig(domain=["input_number", "number", "sensor"]))
 SETTABLE = EntitySelector(EntitySelectorConfig(domain=["input_number", "number"]))
 CLEARABLE = (
-    CONF_DEFAULT_LEVEL_ENTITY, CONF_CAR_LIMIT_ENTITY, CONF_MAX_LEVEL_ENTITY, CONF_COUNTRY,
+    CONF_DEFAULT_LEVEL_ENTITY, CONF_CAR_LIMIT_ENTITY, CONF_MAX_LEVEL_ENTITY, CONF_HAND_LIMIT, CONF_COUNTRY,
     CONF_LEVEL_PRESETS, CONF_LENGTH_PRESETS, CONF_CALENDARS, CONF_CALENDAR_MARKER,
 )
 PRESETS = {
@@ -87,6 +88,9 @@ SCHEMA = vol.Schema(
         vol.Optional(CONF_DEFAULT_LEVEL_ENTITY): READABLE,
         vol.Optional(CONF_CAR_LIMIT_ENTITY): SETTABLE,
         vol.Optional(CONF_MAX_LEVEL_ENTITY): SETTABLE,
+        vol.Optional(CONF_HAND_LIMIT): NumberSelector(
+            NumberSelectorConfig(min=1, max=100, step=1, unit_of_measurement="%", mode=NumberSelectorMode.BOX)
+        ),
         vol.Required(CONF_WARN, default=True): BooleanSelector(),
         vol.Required(CONF_AUTO_RAISE, default=False): BooleanSelector(),
         vol.Optional(CONF_COUNTRY): CountrySelector(CountrySelectorConfig(countries=countries())),

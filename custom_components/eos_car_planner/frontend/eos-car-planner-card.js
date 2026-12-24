@@ -32,6 +32,8 @@ const TEXT = {
     inTime: (t) => `in ${t}`,
     overLimit: (need, limit, name) => `Needs ${need} %, but charging stops at ${limit} % (${name}).`,
     neutralLimit: (need, reach) => `Needs ${need} %, reachable ${reach} %.`,
+    handLimit: (need) => `Set the limit in the car's app to at least ${need} %`,
+    handLimitBack: (limit) => `Back to ${limit} % after the trip.`,
     raiseBox: "Raise the charge limit for this trip", raising: "The limit is being raised …", retry: "Try again",
     raiseHint: "Raised at most 36 h before departure, and only after the trip before it has left. Set back at departure.",
     raiseHow: "To raise the limit for it, edit the trip.",
@@ -113,6 +115,8 @@ const TEXT = {
     inTime: (t) => `in ${t}`,
     overLimit: (need, limit, name) => `Braucht ${need} %, geladen wird aber nur bis ${limit} % (${name}).`,
     neutralLimit: (need, reach) => `Braucht ${need} %, erreichbar ${reach} %.`,
+    handLimit: (need) => `Grenze in der Auto-App auf mindestens ${need} % stellen`,
+    handLimitBack: (limit) => `Nach der Fahrt zurück auf ${limit} %.`,
     raiseBox: "Ladegrenze für diese Fahrt anheben", raising: "Die Grenze wird angehoben …", retry: "Erneut versuchen",
     raiseHint: "Frühestens 36 h vor der Abfahrt und erst, wenn die Fahrt davor gestartet ist. Zur Abfahrt wird sie zurückgesetzt.",
     raiseHow: "Zum Anheben die Fahrt bearbeiten.",
@@ -203,6 +207,10 @@ const STYLE = `
     background: color-mix(in srgb, var(--warning-color, #ffa600) 12%, transparent); border-radius: 4px; }
   .bad { border-left-color: var(--error-color, #db4437); background: color-mix(in srgb, var(--error-color, #db4437) 12%, transparent); margin-bottom: 12px; }
   .trip > .warn, .trip > .note { flex: 1 0 100%; }
+  .hand { flex: 1 0 100%; box-sizing: border-box; display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px;
+    border-radius: 8px; background: var(--warning-color, #ffa600); color: #1c1c1c; }
+  .hand strong { display: block; font-size: 1.05em; }
+  .hand ha-icon { flex: none; }
   .warn button { display: block; margin-top: 6px; }
   .raised { border-radius: 12px; padding: 12px; margin-bottom: 12px; border: 1px solid var(--primary-color); }
   .raised button { margin-top: 8px; }
@@ -606,6 +614,13 @@ class EosCarPlannerCard extends HTMLElement {
     return `<div class="warn">⚠ ${escapeHtml(t.overLimit(need, limit, occ.limit.name) + how)}</div>`;
   }
 
+  /** Trips above the limit that only the user can change, in the car's app. */
+  _handHtml(need) {
+    const limit = this._data.hand_limit;
+    if (limit == null || need <= limit) return "";
+    return `<div class="hand"><ha-icon icon="mdi:cellphone-cog"></ha-icon><div><strong>${this._t.handLimit(round(need))}</strong>${this._t.handLimitBack(round(limit))}</div></div>`;
+  }
+
   /** Can the limit be raised for a trip that needs this level? */
   _canRaise(need) {
     const { limit, highest_limit: highest } = this._data;
@@ -633,7 +648,7 @@ class EosCarPlannerCard extends HTMLElement {
       back = `${t.back} ${sameDay ? "" : `${this._date(occ.return)}, `}${this._time(occ.return)}`;
     }
     const level = `${round(occ.effective_level)} %${occ.level === null ? ` (${t.defaultLevel})` : ""}`;
-    const warn = occ.cancelled || occ.skipped || past ? "" : this._limitHtml(occ);
+    const warn = occ.cancelled || occ.skipped || past ? "" : this._handHtml(occ.effective_level) + this._limitHtml(occ);
     if (occ.limit_state === "raised" && !occ.cancelled && !occ.skipped) chips.push(`<span class="chip">${t.raisedTo(round(occ.limit.level))}</span>`);
     const icon = (act, name, label) =>
       `<button class="icon" data-act="${act}" data-i="${index}" title="${label}" aria-label="${label}: ${escapeHtml(occ.name)}, ${this._date(occ.departure)}"><ha-icon icon="${name}"></ha-icon></button>`;
@@ -769,6 +784,7 @@ class EosCarPlannerCard extends HTMLElement {
       <div class="hint">${t.levelHint(round(data.default_level))}</div>
       <div data-raise hidden><label class="check"><input type="checkbox" name="raiseLimit" ${trip.raise_limit ? "checked" : ""}>${t.raiseBox}</label>
         <div class="hint">${t.raiseHint}</div></div>
+      <div data-hand hidden style="margin-bottom:12px"></div>
       <div class="warn" data-limit hidden style="margin-bottom:12px"></div>
       <div ${canRepeat ? "" : "hidden"}>
         <label>${t.repeat}<select name="repeat">${option("never", t.never)}${option("daily", t.rDaily)}${option("weekdays", t.rWeekdays)}${option("weekly", t.rWeekly)}</select></label>
@@ -839,6 +855,9 @@ class EosCarPlannerCard extends HTMLElement {
         b.setAttribute("aria-pressed", on);
       }
       const need = field("level").value === "" ? data.default_level : Number(field("level").value);
+      const hand = form.querySelector("[data-hand]");
+      hand.innerHTML = this._handHtml(need);
+      hand.hidden = !hand.innerHTML;
       const box = form.querySelector("[data-limit]");
       const canRaise = this._canRaise(need);
       form.querySelector("[data-raise]").hidden = !canRaise || data.auto_raise;

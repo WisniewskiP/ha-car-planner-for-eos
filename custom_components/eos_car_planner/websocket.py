@@ -177,6 +177,7 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
             "default_level": manager.default_level,
             "limit": _limit(manager.limits.normal),
             "highest_limit": manager.limits.highest,
+            "hand_limit": manager.hand_limit,
             "warn": manager.warn,
             "auto_raise": manager.auto_raise,
             "level_presets": manager.level_presets,
