@@ -150,3 +150,9 @@ async def test_fallback_when_trips_are_lost(hass, eos, ws, entry, hass_storage):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (eos(OK), eos(DEPARTURE)) == ("off", "2026-12-17T07:00:00+01:00")
+    hass.states.async_set("input_number.car_for_eos_max_soc", "100")
+    hass.states.async_set("number.my_car_charge_limit", "100")
+    await hass.async_block_till_done()
+    # trips entered again count too, before they are confirmed: whatever charges earlier and more
+    await ws("save", trip={"name": "Early", "departure": "2026-12-17T05:00", "level": 85})
+    assert (eos(OK), eos(DEPARTURE), eos(MIN_SOC)) == ("off", "2026-12-17T05:00:00+01:00", "85")

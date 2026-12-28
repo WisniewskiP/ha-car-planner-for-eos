@@ -4,8 +4,9 @@ Only one of them, chosen in the settings ("Send the plan to"). With "Home Assist
 here runs and the planner writes nowhere; the EOS package reads the sensors instead.
 
 Both work as a control loop: every minute, compare what the other side has with what it should have, write only the
-difference and check it. Two writers on the same car would overwrite each other for ever, so a value that changes
-back behind our back three times within an hour stops the sending until the integration is reloaded.
+difference and check it. Two writers on the same car would overwrite each other for ever. So a value that something
+else changes behind our back three times within an hour pauses the sending: one more try every hour, and a warning
+until a try has lasted for an hour. An EOS that restarts (and has the values of its file again) is no other writer.
 """
 
 from __future__ import annotations
@@ -18,7 +19,6 @@ from typing import TYPE_CHECKING, Any
 import aiohttp
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
@@ -34,9 +34,10 @@ _LOGGER = logging.getLogger(__name__)
 TIMEOUT = aiohttp.ClientTimeout(total=15)
 CONFLICT_COUNT = 3
 CONFLICT_SPAN = timedelta(hours=1)
+CONFLICT_PAUSE = timedelta(hours=1)
 REPORT_AFTER = timedelta(minutes=15)  # a failure shorter than this is only logged
-START_TOLERANCE = timedelta(minutes=15)
-BEYOND_HORIZON = timedelta(days=3)  # a deadline further ahead than this means "no trip"  # EOS plans every 15 min: a charge start moving by less is not rewritten
+START_TOLERANCE = timedelta(minutes=15)  # EOS plans every 15 min: a charge start moving by less is not rewritten
+BEYOND_HORIZON = timedelta(days=3)  # a deadline further ahead than this means "no trip"
 
 STATE_WAITING = "waiting"
 STATE_OK = "ok"
@@ -61,6 +62,19 @@ def _instant(value: Any) -> datetime | None:
     return parsed if parsed is not None and parsed.tzinfo is not None else None
 
 
+def _equal(a: Any, b: Any) -> bool:
+    """The same value, maybe written differently (80 and 80.0, one moment in two time zones)."""
+    if a == b:
+        return True
+    a_at, b_at = _instant(a), _instant(b)
+    if a_at is not None and b_at is not None:
+        return a_at == b_at
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
+
+
 class Sender:
     """Common part: state, conflicts, repairs."""
 
@@ -73,8 +87,12 @@ class Sender:
         self.detail: str | None = None
         self.last_ok: datetime | None = None
         self.goal: dict[str, Any] | None = None  # what we want now
-        self.confirmed: dict[str, Any] | None = None  # what the other side was last seen to have, as we wanted
+        # What the other side had when we last looked; a value we are just writing is missing until it was read back.
+        # Not what we wanted: that may be another value that is as good (`same`), and it moves with the clock.
+        self.held: dict[str, Any] = {}
         self.fallback = False
+        self.overwritten: dict[str, Any] | None = None  # the last foreign change, while there is a conflict
+        self.retry_at: datetime | None = None
         self._overwritten: list[datetime] = []
         self._failing_since: datetime | None = None
         self._lock = asyncio.Lock()
@@ -92,9 +110,11 @@ class Sender:
         if self._lock.locked():
             return  # the running step looks at the newest plan anyway
         async with self._lock:
-            if self.state == STATE_CONFLICT:
-                return
             now = dt_util.now()
+            if self.state == STATE_CONFLICT:
+                if self.retry_at and now < self.retry_at:
+                    return
+                self._try_again(now)
             want = self.desired(now)
             self.goal = want
             try:
@@ -106,28 +126,43 @@ class Sender:
                     self._ok(now)
             self.manager.async_publish()
 
-    def foreign(self, have: dict[str, Any], want: dict[str, Any], now: datetime) -> bool:
-        """Something else changed a value we had delivered and still want."""
-        if self.confirmed is None:
-            return False
+    def foreign(self, have: dict[str, Any], want: dict[str, Any], now: datetime) -> str | None:
+        """The first value that something else changed since we last looked, to one we do not want."""
         for key, value in want.items():
-            if key in self.confirmed and self.same(key, self.confirmed[key], value, now):
-                if not self.same(key, have.get(key), value, now):
-                    return True
-        return False
+            if key in self.held and not _equal(have.get(key), self.held[key]) and not self.same(key, have.get(key), value, now):
+                return key
+        return None
 
-    def note_overwritten(self, now: datetime) -> None:
+    def note_overwritten(self, key: str, found: Any, wanted: Any, now: datetime) -> None:
+        """Quiet at first: written again. The third time within an hour: pause and tell the user."""
         self._overwritten = [t for t in self._overwritten if now - t < CONFLICT_SPAN] + [now]
-        _LOGGER.warning("The car's charging goal in %s was changed by something else", self.target)
-        if len(self._overwritten) >= CONFLICT_COUNT:
-            self.state, self.detail = STATE_CONFLICT, "overwritten"
-            _LOGGER.error("Stopped sending the charging goal to %s: something else keeps changing it", self.target)
-            ir.async_create_issue(
-                self.hass, DOMAIN, ISSUE_CONFLICT, is_fixable=False, severity=ir.IssueSeverity.ERROR,
-                translation_key=f"{ISSUE_CONFLICT}_{self.target}",
-            )
+        _LOGGER.warning(
+            "The car's charging goal in %s was changed by something else: %s is %s, not %s", self.target, key, found, wanted
+        )
+        if len(self._overwritten) < CONFLICT_COUNT:
+            return
+        self.state, self.detail = STATE_CONFLICT, "overwritten"
+        self.retry_at = now + CONFLICT_PAUSE
+        self.overwritten = {"value": key, "wanted": wanted, "found": found, "at": now.isoformat(timespec="seconds")}
+        _LOGGER.error("Something else keeps changing the charging goal in %s; next try in an hour", self.target)
+        ir.async_create_issue(
+            self.hass, DOMAIN, ISSUE_CONFLICT, is_fixable=False, severity=ir.IssueSeverity.ERROR,
+            translation_key=f"{ISSUE_CONFLICT}_{self.target}",
+            translation_placeholders={
+                "value": key, "wanted": str(wanted), "found": str(found), "time": dt_util.as_local(now).strftime("%H:%M"),
+            },
+        )
+
+    def _try_again(self, now: datetime) -> None:
+        """After the pause. One more foreign change within the next hour is enough for the next pause."""
+        self.state, self.detail, self.retry_at, self.held = STATE_WAITING, None, None, {}
+        self._overwritten = [now] * (CONFLICT_COUNT - 1)
 
     def _ok(self, now: datetime) -> None:
+        if self.overwritten and all(now - t >= CONFLICT_SPAN for t in self._overwritten):
+            _LOGGER.info("Nothing else changes the charging goal in %s any more", self.target)
+            self.overwritten = None
+            ir.async_delete_issue(self.hass, DOMAIN, ISSUE_CONFLICT)
         if self.state == STATE_FAILED:
             _LOGGER.info("The charging goal reaches %s again", self.target)
         self.state, self.detail, self.last_ok, self._failing_since = STATE_OK, None, now, None
@@ -152,6 +187,8 @@ class Sender:
             "goal": self.goal,
             "fallback": self.fallback,
             "last_ok": self.last_ok.isoformat() if self.last_ok else None,
+            "overwritten": self.overwritten,
+            "retry_at": self.retry_at.isoformat(timespec="seconds") if self.retry_at else None,
         }
 
 
@@ -169,6 +206,9 @@ class EosSender(Sender):
     def __init__(self, manager: TripManager, url: str, car: str) -> None:
         super().__init__(manager)
         self.url = f"{url.rstrip('/')}/v1/config/devices/electric_vehicles/{car}"
+        self.health_url = f"{url.rstrip('/')}/v1/health"
+        self._started: str | None = None  # when EOS started, as it says; None: not known
+        self._started_asked = False
 
     def desired(self, now: datetime) -> dict[str, Any]:
         goal = eos_goal(
@@ -221,20 +261,36 @@ class EosSender(Sender):
             raise DeliveryError("bad_answer")
         return have
 
+    async def _restarted(self) -> bool:
+        """Has EOS restarted since we last asked? Then the values of its file are back, and nobody changed them."""
+        before = self._started
+        try:
+            health = await self._request("GET", self.health_url)
+        except DeliveryError:
+            return False
+        self._started_asked = True
+        started = health.get("started_at") if isinstance(health, dict) else None
+        self._started = started if isinstance(started, str) else None
+        return before is not None and self._started is not None and self._started != before
+
     async def deliver(self, want: dict[str, Any], now: datetime) -> None:
         have = await self._read()
-        if self.foreign(have, want, now):
-            self.note_overwritten(now)
+        if (key := self.foreign(have, want, now)) and not await self._restarted():
+            self.note_overwritten(key, have.get(key), want[key], now)
             if self.state == STATE_CONFLICT:
                 return
+        self.held = {key: have.get(key) for key in want}
         differing = [key for key in want if not self.same(key, have.get(key), want[key], now)]
         for key in differing:
+            del self.held[key]  # not known until it is read back: a refused or lost answer is no foreign change
             await self._request("PUT", f"{self.url}/{key}", want[key])
         if differing:
             have = await self._read()
+            self.held = {key: have.get(key) for key in want}
             if any(not self.same(key, have.get(key), want[key], now) for key in want):
                 raise DeliveryError("not_confirmed")
-        self.confirmed = dict(want)
+        if not self._started_asked:
+            await self._restarted()
 
 
 class EzSender(Sender):
@@ -279,6 +335,7 @@ class EzSender(Sender):
             raise DeliveryError("entity_missing")
         unavailable = [s.entity_id for s in states.values() if s.state == STATE_UNAVAILABLE]
         if unavailable:
+            self.held = {}
             if self.state != STATE_GOAL_LIST:
                 _LOGGER.error(
                     "Energiezentrale's single goal is unavailable (%s); probably a goal list was saved in its panel",
@@ -305,24 +362,27 @@ class EzSender(Sender):
             await self.hass.services.async_call(
                 service[0], service[1], {"entity_id": entity_id, **service[2]}, blocking=True
             )
-        except (HomeAssistantError, ValueError) as err:
+        except Exception as err:  # noqa: BLE001 - whatever the other integration raises
+            _LOGGER.debug("Could not set %s to %s", entity_id, value, exc_info=True)
             raise DeliveryError(f"refused_{key}") from err
 
     async def deliver(self, want: dict[str, Any], now: datetime) -> None:
         have = self._read()
         if have is None:
             return
-        if self.foreign(have, want, now):
-            self.note_overwritten(now)
+        if key := self.foreign(have, want, now):
+            self.note_overwritten(key, have.get(key), want[key], now)
             if self.state == STATE_CONFLICT:
                 return
+        self.held = {key: have.get(key) for key in want}
         differing = [key for key in want if not self.same(key, have.get(key), want[key], now)]
         if not differing:
-            self.confirmed, self._written = dict(want), None
+            self._written = None
             return
         # Energiezentrale takes a change over in its own time: it is checked a minute later
         unconfirmed = self._written == want
         for key in differing:
+            del self.held[key]
             await self._write(key, want[key])
         self._written = dict(want)
         if unconfirmed:

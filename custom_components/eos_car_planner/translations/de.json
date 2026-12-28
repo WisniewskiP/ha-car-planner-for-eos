@@ -213,7 +213,7 @@
           "waiting": "Wartet",
           "ok": "Übergeben",
           "failed": "Fehlgeschlagen",
-          "conflict": "Angehalten: etwas anderes ändert das Ziel",
+          "conflict": "Pause: etwas anderes ändert das Ziel",
           "goal_list": "Angehalten: Zielliste in der Energiezentrale"
         }
       }
@@ -222,7 +222,7 @@
   "issues": {
     "trips_lost": {
       "title": "Die geplanten Fahrten fehlen",
-      "description": "Die Datei `.storage/eos_car_planner.trips` fehlt oder ist nicht lesbar. Bis wieder eine Fahrt gespeichert wird, nutzt EOS seine Ersatzregel und lädt das Auto für jeden Morgen. Datei aus einem Backup wiederherstellen und neu starten, oder die Fahrten neu eintragen."
+      "description": "Die Datei `.storage/eos_car_planner.trips` fehlte oder war nicht lesbar. EOS nutzt seine Ersatzregel und lädt das Auto für jeden Morgen, bis du bestätigst, dass deine Fahrten vollständig sind. Trage die fehlenden Fahrten neu ein (oder stelle die Datei aus einem Backup wieder her und starte neu) und drücke dann in der Karte „Meine Fahrten sind vollständig“."
     },
     "raise_failed": {
       "title": "Die Ladegrenze konnte nicht angehoben werden",
@@ -242,11 +242,11 @@
     },
     "delivery_conflict_eos": {
       "title": "Etwas anderes ändert das Ziel des Autos in EOS",
-      "description": "Der Planer hat das Ziel des Autos in EOS geschrieben, und es wurde innerhalb einer Stunde dreimal zurückgeändert. Wahrscheinlich liest der Home-Assistant-Adapter von EOS noch die Werte des Autos, oder die Energiezentrale verwaltet das Auto. Der Planer schreibt nicht mehr. Entferne den anderen Schreiber und lade Car Planner for EOS neu."
+      "description": "Der Planer schreibt das Ziel des Autos in EOS, aber etwas anderes ändert es immer wieder. Um {time} stand {value} auf {found} statt {wanted}. Der Planer macht Pause und versucht es jede Stunde erneut. Diese Meldung verschwindet, wenn ein Versuch eine Stunde gehalten hat. Wahrscheinlich liest der Home-Assistant-Adapter von EOS noch die Werte des Autos, oder die Energiezentrale verwaltet das Auto. Entferne den anderen Schreiber."
     },
     "delivery_conflict_energiezentrale": {
       "title": "Etwas anderes ändert das Ziel der Energiezentrale",
-      "description": "Der Planer hat das Ziel der Energiezentrale gesetzt, und es wurde innerhalb einer Stunde dreimal zurückgeändert, z. B. von einer Automation oder von Hand. Der Planer hat angehalten. Entferne den anderen Schreiber und lade Car Planner for EOS neu."
+      "description": "Der Planer setzt das Ziel der Energiezentrale, aber etwas anderes ändert es immer wieder, z. B. eine Automation. Um {time} stand {value} auf {found} statt {wanted}. Der Planer macht Pause und versucht es jede Stunde erneut. Diese Meldung verschwindet, wenn ein Versuch eine Stunde gehalten hat. Entferne den anderen Schreiber."
     },
     "energiezentrale_goal_list": {
       "title": "Die Energiezentrale nutzt eine Liste von Ladezielen",

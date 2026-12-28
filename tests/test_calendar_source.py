@@ -4,6 +4,7 @@ A fake `calendar.get_events` service stands in for the calendar integration, so 
 make the calendar fail.
 """
 
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -36,12 +37,17 @@ class FakeCalendars:
         self.hass = hass
         self.events = {FAMILY: [], WORK: []}
         self.failing: set[str] = set()
+        self.hanging: set[str] = set()
+        self.clock = None  # only for `hanging`
         self.calls = 0
 
         async def get_events(call):
             self.calls += 1
             entity = call.data["entity_id"]
             entity = entity[0] if isinstance(entity, list) else entity
+            if entity in self.hanging:
+                self.clock.tick(61)  # the loop's clock is frozen too
+                await asyncio.Event().wait()
             if entity in self.failing:
                 raise HomeAssistantError("CalDAV server not reachable")
             return {entity: {"events": self.events[entity]}}
@@ -202,6 +208,40 @@ async def test_own_trips_and_calendar_trips_together(hass, entry, calendars, has
     stored = hass_storage[STORAGE_KEY]["data"]
     assert [t["name"] for t in stored["trips"]] == ["Office"]
     assert len(stored["calendars"][FAMILY]["trips"]) == 1
+
+
+async def test_lost_trips_stay_reported_with_calendars(hass, entry, calendars, hass_ws_client, hass_storage):
+    """The calendars are stored too: that must not turn the lost trips into "no trips"."""
+    hass.config_entries.async_update_entry(entry, data={**entry.data, "initialized": True})
+    calendars.events[FAMILY] = [event("2026-12-18T07:00:00+01:00", "2026-12-18T15:00:00+01:00")]
+    await setup(hass, entry)
+    issues = ir.async_get(hass)
+    for _ in range(2):  # also after a restart
+        assert hass.states.get(DEPARTURE).attributes["status"] == "trips_lost"
+        assert issues.async_get_issue(DOMAIN, "trips_lost")
+        await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    # someone with calendar trips only confirms it with the button
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": f"{DOMAIN}/confirm_trips"})
+    assert (await client.receive_json())["success"]
+    await client.close()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(DEPARTURE).attributes["status"] == "ok"
+    assert issues.async_get_issue(DOMAIN, "trips_lost") is None
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hass.states.get(DEPARTURE).attributes["status"] == "ok"
+
+
+async def test_a_hanging_calendar_does_not_block_the_others(hass, entry, calendars, clock):
+    calendars.clock = clock
+    calendars.hanging.add(FAMILY)
+    calendars.events[WORK] = [event("2026-12-17T07:00:00+01:00", "2026-12-17T15:00:00+01:00")]
+    await setup(hass, entry)
+    state = hass.states.get(DEPARTURE)
+    assert state.attributes["calendars"] == {FAMILY: "failing", WORK: "ok"}
+    assert state.state == "2026-12-17T06:00:00+00:00"
 
 
 async def test_marker_word_and_removed_calendar(hass, calendars):

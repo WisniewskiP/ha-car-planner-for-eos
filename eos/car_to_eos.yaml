@@ -81,6 +81,9 @@ template:
             {% set t = t if ':' in t else '07:00:00' %}
             {% set dep = n.replace(hour=t.split(':')[0] | int, minute=t.split(':')[1] | int, second=0, microsecond=0) %}
             {% set dep = dep if dep > n else dep + timedelta(days=1) %}
+            {# trips known all the same (entered again after a loss, from calendars) count when they are earlier #}
+            {% set p = as_datetime(states('sensor.eos_car_planner_next_departure'), none) %}
+            {% set dep = as_local(p) if p is not none and n < p < dep else dep %}
           {% endif %}
           {{ dep.isoformat() }}
         attributes:
@@ -106,6 +109,8 @@ template:
           {% set target = states('input_number.car_for_eos_departure_soc') | float(80) %}
           {% if is_state('binary_sensor.car_for_eos_car_planner_ok', 'on') %}
             {% set target = states('sensor.eos_car_planner_needed_charge_level') | float(target) %}
+          {% else %}
+            {% set target = [target, states('sensor.eos_car_planner_needed_charge_level') | float(0)] | max %}
           {% endif %}
           {% set minimum = states('input_number.car_for_eos_min_soc') | float(30) %}
           {% set maximum = [states('input_number.car_for_eos_max_soc') | float(90), states('number.my_car_charge_limit') | float(100)] | min %}

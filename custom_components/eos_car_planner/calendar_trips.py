@@ -45,7 +45,8 @@ def find_marker(description: str | None, word: str) -> Marker | None:
     if not description or not word:
         return None
     if "<" in description:  # some calendars give HTML
-        description = html.unescape(TAGS.sub("", LINE_BREAKS.sub("\n", description)))
+        description = TAGS.sub("", LINE_BREAKS.sub("\n", description))
+    description = html.unescape(description)  # "&nbsp;" also comes without any tag
     pattern = re.compile(rf"^\s*{re.escape(word)}\s*:(.*)$", re.IGNORECASE)
     for line in description.splitlines():
         if not (found := pattern.match(line)):

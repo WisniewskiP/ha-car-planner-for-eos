@@ -58,8 +58,11 @@ def fallback_departure(now: datetime, tz: tzinfo, at: time) -> datetime:
 
 def _departure(plan: Plan, ok: bool, now: datetime, tz: tzinfo, settings: Settings) -> tuple[datetime | None, float]:
     """Departure (None: no trip) and the level wanted for it."""
-    if not ok:
-        return fallback_departure(now, tz, settings.fallback_time), settings.default_level
+    if not ok:  # the trips known all the same (entered again, from calendars) may need it earlier or more
+        departure = fallback_departure(now, tz, settings.fallback_time)
+        if plan.next and now < (known := to_instant(plan.next.departure, tz)) < departure:
+            departure = known.astimezone(tz)
+        return departure, max(settings.default_level, plan.needed_level or 0)
     if plan.next is None:
         return None, settings.default_level
     level = settings.default_level if plan.needed_level is None else plan.needed_level

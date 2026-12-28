@@ -10,7 +10,8 @@ thing. It runs every minute and after every change, so it simply goes on after a
 Saved (with the trips):
 - `active`: trips the limit is raised for: key -> {"source", "departure"}.
 - `records`: limits we changed: entity -> {"previous", "set", "from", "written", "attempts"}. The record is
-  saved before the limit is written, so the previous value cannot get lost.
+  saved before the limit is written, so the previous value cannot get lost. Plus "asked", when the car made
+  another value ("set") of the one we asked for, see `_rounded()`.
 - `released`: entity -> trips for which the user changed this limit by hand. We keep off for those.
 - `dismissed`: trips that must not be raised again, after "Set back now" or a change by hand.
 """
@@ -27,7 +28,6 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.number import ATTR_MAX, ATTR_MIN, ATTR_STEP
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import State, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.util import dt as dt_util
 
@@ -68,6 +68,11 @@ def trip_key(occ: Occurrence) -> str:
 
 def same(a: float | None, b: float | None) -> bool:
     return a is not None and b is not None and abs(a - b) < 0.01
+
+
+def _rounded(asked: float, value: float) -> bool:
+    """Is `value` what a car with coarser steps than its entity says (5 or 10 %) makes of `asked`?"""
+    return any(value % step == 0 and asked % step != 0 and abs(value - asked) < step for step in (5, 10))
 
 
 @dataclass(frozen=True)
@@ -162,7 +167,7 @@ class LimitControl:
         if not known:
             return None
         entity_id = min(known, key=known.__getitem__)
-        return Limit(known[entity_id], entity_id, self._name(entity_id))
+        return Limit(known[entity_id], entity_id, self.name(entity_id))
 
     @property
     def normal(self) -> Limit | None:
@@ -395,8 +400,11 @@ class LimitControl:
 
         goal = max(wanted, record["previous"]) if wanted is not None else record["previous"]
         restoring = same(goal, record["previous"])
+        if same(goal, record.get("asked")):
+            goal = record["set"]  # the car's version of it
         if not same(goal, record["set"]):
             record.update({"from": record["set"] if value is None else value, "set": goal, "written": None, "attempts": 0})
+            record.pop("asked", None)
             self.problems.pop(entity_id, None)
 
         if value is None:
@@ -433,6 +441,10 @@ class LimitControl:
             and written is not None
             and state.last_changed > written
         )
+        if not by_user and written and state and _rounded(record["set"], value) and state.last_changed - written < SETTLE:
+            record.update({"asked": record["set"], "set": value})  # keeps "previous": it is still set back
+            self._deviates_since.pop(entity_id, None)
+            return False
         if same(value, record["from"]) and not by_user and (written is None or now - written < SETTLE or record["attempts"] > 1):
             self._deviates_since.pop(entity_id, None)
             return False  # not written yet, or not taken by the car
@@ -450,7 +462,7 @@ class LimitControl:
                 await self.hass.services.async_call(
                     domain, "set_value", {"entity_id": entity_id, "value": value}, blocking=True
                 )
-        except (HomeAssistantError, ValueError, TimeoutError) as err:
+        except Exception as err:  # noqa: BLE001 - whatever the car's integration raises; the other limits go on
             detail = str(err) or type(err).__name__
             _LOGGER.warning("Could not set %s to %s: %s", entity_id, value, detail)
             record = self.records.get(entity_id)
@@ -486,12 +498,12 @@ class LimitControl:
                         severity=ir.IssueSeverity.ERROR,
                         translation_key=key,
                         translation_placeholders={
-                            "name": self._name(entity_id),
+                            "name": self.name(entity_id),
                             "value": f"{self.records[entity_id]['set']:g}" if entity_id in self.records else "?",
                         },
                     )
 
-    def _name(self, entity_id: str) -> str:
+    def name(self, entity_id: str) -> str:
         state = self._state(entity_id)
         return state.name if state else entity_id
 
@@ -509,13 +521,13 @@ class LimitControl:
         return {
             "trips": sorted(trips, key=lambda t: t["departure"]),
             "limits": [
-                {"name": self._name(e), "previous": r["previous"], "set": r["set"], "value": self.value(e)}
+                {"name": self.name(e), "previous": r["previous"], "set": r["set"], "value": self.value(e)}
                 for e, r in self.records.items()
             ],
-            "by_hand": [self._name(e) for e in self.released],
+            "by_hand": [self.name(e) for e in self.released],
             "problems": [
                 {
-                    "name": self._name(e),
+                    "name": self.name(e),
                     "kind": p.kind,
                     "restoring": p.restoring,
                     "detail": p.detail,

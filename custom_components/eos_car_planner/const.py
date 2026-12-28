@@ -5,7 +5,7 @@ from datetime import timedelta
 DOMAIN = "eos_car_planner"  # with the folder, entity ids, card type and storage: from the first name, never change
 NAME = "Car Planner for EOS"
 OLD_NAME = "EOS Car Planner"  # until 0.7.0
-VERSION = "0.9.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+VERSION = "0.10.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
@@ -68,6 +68,7 @@ MAX_LIST_DAYS = 400
 
 STATUS_OK = "ok"
 STATUS_TRIPS_LOST = "trips_lost"
+SIGNAL_CHANGED = f"{DOMAIN}_changed"  # the trips or limits changed; the cards listen, also over a reload
 
 STORAGE_KEY = "eos_car_planner.trips"
 STORAGE_VERSION = 1

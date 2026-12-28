@@ -109,11 +109,12 @@ If a trip needs more than the limit, its dialog shows the checkbox **Raise the c
   - at the **planned departure**;
   - when the trip is cancelled, needs less, moves to a later day, or the box is unticked; also when a new trip is planned before it;
   - with **Set back now**;
-  - when the option or the car's limit is removed from the settings, or the integration is deleted.
+  - when the option or the car's limit is removed from the settings, or the integration is deleted. If the car doesn't accept it when the integration is deleted, nobody tries again: a notification then names the limit and the value to set by hand.
 - **Why the planned time, and not "the car has left":** a short errand before the trip looks the same and would set the limit back too early. If you leave late, the car keeps what it has. EOS has also finished charging for this trip by then. To keep charging for a later start, move the trip.
 - **Changed by hand:** if you, or the car's app, set another value in the meantime, it stays. The planner leaves this limit alone for the trips it was raised for, and does not set it back.
   - A change made outside Home Assistant is noticed after 2 minutes.
   - Exception: setting the *old* value outside Home Assistant within 15 minutes after raising looks like a car that did not take the value, so it is tried again, up to three times in all. Use "Set back now" instead.
+- **Cars that round:** some accept 85 % and make 90 % of it. If the value changes to the next multiple of 5 or 10 within 15 minutes after raising, it counts as the car's version of the planner's value, and the limit is set back as usual.
 - **Checked:** the value is read back. Cars often show the new value at once and correct it later, so it counts as taken only after 15 minutes.
 - **Failures** are shown in the card, and after 10 minutes also under Settings → Repairs:
   - raising: three attempts, 5 minutes apart, then the button **Try again**;
@@ -160,9 +161,10 @@ The setting **Send the plan to** has three choices. Only one is active, so a car
 
 **Both modes**
 
-- **Another writer:** if a value the planner delivered is changed back three times within an hour, the planner stops sending, sets the delivery sensor to `conflict` and reports it under Repairs. Remove the other writer and reload the integration.
-- **Failures** (EOS unreachable, a value refused) are retried every minute and reported under Repairs after 15 minutes.
-- **Fallback:** when the trips are lost, the goal is the fallback departure every day with the default level, as in the package.
+- **Another writer:** if something else changes a value the planner delivered, the planner writes it again without a message. The third time within an hour it pauses: the delivery sensor says `conflict`, and the card and Settings → Repairs show which value was changed to what, and when. It then tries once every hour. The warning goes when a try has lasted for an hour. Remove the other writer; a reload tries again at once.
+  - An EOS restart brings back the values of its file. That does not count as another writer: EOS says when it was started. An EOS that doesn't say so may cause a pause after three restarts within an hour.
+- **Failures** (EOS unreachable, a value refused) are retried every minute and reported under Repairs after 15 minutes. They never count as another writer.
+- **Fallback:** when the trips are lost, the goal is the fallback departure every day with the default level, as in the package. See [Lost trips](#lost-trips).
 - **Not covered:** if Home Assistant or the integration stops, nothing is written, and EOS keeps the last goal. The package's fallback (`binary_sensor.car_for_eos_car_planner_ok`) only exists in the sensors mode.
 - With the default, Home Assistant sensors, nothing of this runs.
 
@@ -223,6 +225,8 @@ A later trip counts only up to the normal charge limit until the limit is raised
 - More than 36 h before the next trip, EOS only keeps the minimum level (`input_number.car_for_eos_min_soc`). A trip never lowers that minimum.
 - The level is capped at the car's limit and `input_number.car_for_eos_max_soc`. If a trip needs more, see [Raising the charge limit](#raising-the-charge-limit).
 - While the car is away, EOS may plan charging from the expected return of the trip under way. Without one: from `input_datetime.car_for_eos_expected_arrival`.
+
+<a id="lost-trips"></a>**Lost trips.** If the file with the trips is gone or unreadable at a start, the planner reports it in the card and under Repairs, and the fallback below is used. That lasts, also over restarts, until you press **My trips are complete** in the card, because one trip entered again doesn't mean that all are there. Until then, trips that are known (entered again, or from calendars) count too if they leave earlier or need more than the fallback.
 
 **Fallback.** When the planner is missing, stopped, or has lost its file, EOS gets a departure **every day** at `input_datetime.car_for_eos_departure_time`, with the default level. That charges too often rather than too little. `binary_sensor.car_for_eos_car_planner_ok` is then off, and a notification appears after 10 minutes. "No trips planned" is not a fault: EOS then keeps the minimum level.
 

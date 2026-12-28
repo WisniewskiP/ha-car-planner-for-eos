@@ -1,5 +1,7 @@
 """The planner inside Home Assistant: setup, commands, entities, restart."""
 
+import asyncio
+
 import pytest
 from homeassistant.config_entries import SOURCE_USER, ConfigEntryState
 from homeassistant.data_entry_flow import FlowResultType
@@ -185,9 +187,33 @@ async def test_lost_trips_are_reported_not_taken_for_no_trips(hass, ws, entry, h
     assert hass.states.get(DEPARTURE).attributes["status"] == "trips_lost"
     issues = ir.async_get(hass)
     assert issues.async_get_issue(DOMAIN, "trips_lost")
-    await ws("save", trip=OFFICE)
+    await ws("save", trip=OFFICE)  # one trip is not all of them
+    assert hass.states.get(DEPARTURE).attributes["status"] == "trips_lost"
+    assert issues.async_get_issue(DOMAIN, "trips_lost")
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(DEPARTURE).attributes["status"] == "trips_lost"
+    assert (await ws("confirm_trips"))["success"]
     assert hass.states.get(DEPARTURE).attributes["status"] == "ok"
     assert issues.async_get_issue(DOMAIN, "trips_lost") is None
+
+
+async def test_the_card_hears_of_changes_after_a_reload(hass, ws, entry, hass_ws_client):
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "eos_car_planner/subscribe"})
+    assert (await client.receive_json())["success"]
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await ws("save", trip=OFFICE)
+    message = await asyncio.wait_for(client.receive_json(), 2)
+    assert message["event"] == {"changed": True}
+
+
+async def test_a_departed_trip_gets_a_later_return(hass, ws):
+    trip = {"name": "Out", "departure": "2020-01-01T07:00", "return": "2020-01-01T17:00"}
+    await ws("save", trip=trip)
+    listed_ = (await ws("list", start="2020-01-01", end="2020-01-02"))["result"]["occurrences"]
+    assert (await ws("save", uid=listed_[0]["uid"], trip={**trip, "return": "2020-01-01T21:00"}))["success"]
 
 
 async def test_unreadable_trip_stops_the_setup(hass, entry, hass_storage):

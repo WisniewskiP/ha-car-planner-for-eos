@@ -213,7 +213,7 @@
           "waiting": "Waiting",
           "ok": "Delivered",
           "failed": "Failed",
-          "conflict": "Stopped: something else changes the goal",
+          "conflict": "Paused: something else changes the goal",
           "goal_list": "Stopped: goal list in Energiezentrale"
         }
       }
@@ -222,7 +222,7 @@
   "issues": {
     "trips_lost": {
       "title": "The planned car trips are missing",
-      "description": "The file `.storage/eos_car_planner.trips` is gone or unreadable. Until you save a trip again, EOS uses its fallback and charges the car for every morning. Restore the file from a backup and restart, or enter the trips again."
+      "description": "The file `.storage/eos_car_planner.trips` was gone or unreadable. EOS uses its fallback and charges the car for every morning, until you confirm that your trips are complete. Enter the missing trips again (or restore the file from a backup and restart), then press \"My trips are complete\" in the card."
     },
     "raise_failed": {
       "title": "The charge limit could not be raised",
@@ -242,11 +242,11 @@
     },
     "delivery_conflict_eos": {
       "title": "Something else changes the car's goal in EOS",
-      "description": "The planner wrote the car's goal into EOS, and it was changed back three times within an hour. Probably EOS's Home Assistant adapter still maps the car's values, or Energiezentrale manages the car. The planner stopped writing. Remove the other writer, then reload Car Planner for EOS."
+      "description": "The planner writes the car's goal into EOS, but something else keeps changing it. At {time}, {value} was {found} instead of {wanted}. The planner pauses and tries again every hour. This message goes when a try has lasted for an hour. Probably EOS's Home Assistant adapter still maps the car's values, or Energiezentrale manages the car. Remove the other writer."
     },
     "delivery_conflict_energiezentrale": {
       "title": "Something else changes Energiezentrale's goal",
-      "description": "The planner set Energiezentrale's goal, and it was changed back three times within an hour, e.g. by an automation or by hand. The planner stopped. Remove the other writer, then reload Car Planner for EOS."
+      "description": "The planner sets Energiezentrale's goal, but something else keeps changing it, e.g. an automation. At {time}, {value} was {found} instead of {wanted}. The planner pauses and tries again every hour. This message goes when a try has lasted for an hour. Remove the other writer."
     },
     "energiezentrale_goal_list": {
       "title": "Energiezentrale uses a goal list",

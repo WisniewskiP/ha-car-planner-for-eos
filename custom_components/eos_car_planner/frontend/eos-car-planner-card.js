@@ -19,7 +19,10 @@ const TEXT = {
     none: "No trips in this period.",
     loading: "Loading …",
     notRunning: "The car planner is not running. EOS uses its fallback: a departure every day.",
-    lost: "The stored trips are missing. EOS uses its fallback (a departure every day) until a trip is saved. Enter the trips again or restore a backup.",
+    lost: "The stored trips are missing. EOS uses its fallback (a departure every day) until you confirm that your trips are complete. Enter the missing ones again, or restore a backup.",
+    confirmTrips: "My trips are complete",
+    conflict: (target, value, found, wanted) => `Something else keeps changing the car's goal in ${target}: ${value} was set to ${found} instead of ${wanted}.`,
+    conflictRetry: (time) => `The planner tries again at ${time}.`, conflictTrying: "The planner is trying again now.",
     eosTitle: "EOS is aiming for",
     eosTarget: (level, when) => `${level} % by ${when}`,
     eosFar: (when, level) => `Next trip: ${when}. It is more than 36 h away, so EOS only keeps at least ${level} % for now.`,
@@ -102,7 +105,10 @@ const TEXT = {
     none: "Keine Fahrten in diesem Zeitraum.",
     loading: "Lädt …",
     notRunning: "Car Planner for EOS läuft nicht. EOS nutzt die Ersatzregel: jeden Tag eine Abfahrt.",
-    lost: "Die gespeicherten Fahrten fehlen. EOS nutzt die Ersatzregel (jeden Tag eine Abfahrt), bis eine Fahrt gespeichert wird. Fahrten neu eintragen oder Backup einspielen.",
+    lost: "Die gespeicherten Fahrten fehlen. EOS nutzt die Ersatzregel (jeden Tag eine Abfahrt), bis du bestätigst, dass deine Fahrten vollständig sind. Fehlende neu eintragen oder Backup einspielen.",
+    confirmTrips: "Meine Fahrten sind vollständig",
+    conflict: (target, value, found, wanted) => `Etwas anderes ändert immer wieder das Ziel des Autos in ${target}: ${value} wurde auf ${found} statt ${wanted} gesetzt.`,
+    conflictRetry: (time) => `Der Planer versucht es um ${time} erneut.`, conflictTrying: "Der Planer versucht es gerade erneut.",
     eosTitle: "EOS lädt auf",
     eosTarget: (level, when) => `${level} % bis ${when}`,
     eosFar: (when, level) => `Nächste Fahrt: ${when}. Sie ist mehr als 36 h entfernt, daher hält EOS vorerst nur mindestens ${level} %.`,
@@ -551,7 +557,7 @@ class EosCarPlannerCard extends HTMLElement {
       return;
     }
     const now = this._now;
-    let html = data.status === "ok" ? "" : `<div class="warn bad">${t.lost}</div>`;
+    let html = data.status === "ok" ? "" : `<div class="warn bad">${t.lost}${data.can_edit ? `<button data-type="confirm_trips">${t.confirmTrips}</button>` : ""}</div>`;
     let day = "";
     data.occurrences.forEach((occ, index) => {
       const date = occ.departure.slice(0, 10);
@@ -569,7 +575,7 @@ class EosCarPlannerCard extends HTMLElement {
   _renderLimits() {
     const t = this._t;
     const raised = this._data?.raised;
-    let html = (this._data?.calendars || [])
+    let html = this._deliveryHtml() + (this._data?.calendars || [])
       .filter((c) => c.state !== "ok")
       .map((c) => `<div class="warn${c.state === "failing" ? " bad" : ""}">⚠ ${escapeHtml(t[c.state === "failing" ? "calendarFailing" : "calendarNotRead"](c.name))}</div>`)
       .join("");
@@ -596,6 +602,17 @@ class EosCarPlannerCard extends HTMLElement {
       html += `<div class="warn bad">⚠ ${escapeHtml(text)}${p.detail ? `<div class="hint" style="margin:4px 0 0">${escapeHtml(p.detail)}</div>` : ""}${p.given_up && this._data.can_edit ? `<button data-type="retry">${t.retry}</button>` : ""}</div>`;
     }
     this._el.limits.innerHTML = html;
+  }
+
+  /** Another program keeps changing the goal in EOS or Energiezentrale. */
+  _deliveryHtml() {
+    const t = this._t;
+    const delivery = this._data?.delivery;
+    if (!delivery?.warning) return "";
+    const { value, found, wanted } = delivery.overwritten;
+    const text = t.conflict(delivery.target === "eos" ? "EOS" : "Energiezentrale", value, found, wanted);
+    const next = delivery.retry_at ? t.conflictRetry(this._time(this._local(delivery.retry_at))) : t.conflictTrying;
+    return `<div class="warn bad">⚠ ${escapeHtml(text)} ${escapeHtml(next)}</div>`;
   }
 
   /** The limit line of one trip, by `limit_state` from the integration. */
@@ -664,6 +681,11 @@ class EosCarPlannerCard extends HTMLElement {
   }
 
   _onListClick(ev) {
+    const command = ev.target.closest("button[data-type]");
+    if (command) {
+      this._change(command, { type: `eos_car_planner/${command.dataset.type}` });
+      return;
+    }
     const button = ev.target.closest("button[data-act]");
     const occ = button && this._data.occurrences[button.dataset.i];
     if (!occ) return;
@@ -937,7 +959,8 @@ class EosCarPlannerCard extends HTMLElement {
     if (!field("name").value.trim()) return this._dialogError(t.errors.name_missing);
     if (!date || !time) return this._dialogError(t.errors.invalid_time);
     const departure = `${date}T${time}`;
-    if (!recurring && departure <= this._now) return this._dialogError(t.errors.past);
+    // a trip that has left can still get another return, with the departure it had
+    if (!recurring && departure <= this._now && departure !== occ?.departure) return this._dialogError(t.errors.past);
     let back = null;
     if (field("hasReturn").checked) {
       const day = recurring ? addDays(date, round(field("returnDays").value) || 0) : field("returnDate").value;

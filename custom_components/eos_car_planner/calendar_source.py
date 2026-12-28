@@ -7,6 +7,7 @@ last known trips stay (they are stored with the planner's own trips): "no trips"
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime
 import logging
 from typing import TYPE_CHECKING, Any
@@ -23,6 +24,8 @@ if TYPE_CHECKING:
     from .manager import TripManager
 
 _LOGGER = logging.getLogger(__name__)
+
+READ_TIMEOUT = 60  # seconds, for one calendar
 
 OK = "ok"
 FAILING = "failing"
@@ -89,17 +92,18 @@ class CalendarReader:
                 raise LookupError("unavailable")
             if _own(hass, entity):
                 raise LookupError("the planner's own calendar")
-            response = await hass.services.async_call(
-                "calendar",
-                "get_events",
-                {"entity_id": entity, "start_date_time": now - CALENDAR_BEHIND, "end_date_time": now + CALENDAR_AHEAD},
-                blocking=True,
-                return_response=True,
-            )
+            async with asyncio.timeout(READ_TIMEOUT):  # one that hangs must not stop the reading of the others
+                response = await hass.services.async_call(
+                    "calendar",
+                    "get_events",
+                    {"entity_id": entity, "start_date_time": now - CALENDAR_BEHIND, "end_date_time": now + CALENDAR_AHEAD},
+                    blocking=True,
+                    return_response=True,
+                )
             events = response[entity]["events"]  # type: ignore[index]
         except Exception as err:  # noqa: BLE001 - any failure: keep the last known trips
             if entity not in self.failing_since:
-                _LOGGER.warning("Cannot read the calendar %s, keeping its last known trips: %s", entity, err)
+                _LOGGER.warning("Cannot read the calendar %s, keeping its last known trips: %s", entity, err or type(err).__name__)
                 self.failing_since[entity] = now
             return False
         if entity in self.failing_since:

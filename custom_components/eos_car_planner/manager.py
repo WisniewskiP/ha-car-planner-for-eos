@@ -7,10 +7,12 @@ from datetime import datetime, time
 import logging
 from typing import Any
 
+from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_HOME, STATE_ON
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -53,6 +55,7 @@ from .const import (
     OUTPUT_EOS,
     OUTPUT_EZ,
     OUTPUT_SENSORS,
+    SIGNAL_CHANGED,
     STATUS_OK,
     STATUS_TRIPS_LOST,
     STORAGE_KEY,
@@ -95,7 +98,7 @@ class TripManager:
         self._send_waiting = False
         self.over_limit: list[Occurrence] = []
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY, atomic_writes=True)
-        self._listeners: list[tuple[Callable[[], None], bool]] = []
+        self._listeners: list[Callable[[], None]] = []
 
     # ---- start and storage ----
 
@@ -106,15 +109,19 @@ class TripManager:
         self.book = TripBook(holiday=self._holiday)
         data = await self._store.async_load()
         if data is not None:
-            self.book = TripBook([Trip.from_dict(item) for item in data["trips"]], self._holiday)
-            self.limits.load(data.get("limits", {}))
-            self.calendar.load(data.get("calendars", {}))
-            ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
+            self._load(data)
         elif self.entry.data.get(CONF_INITIALIZED):
             # The file was there before and is gone or unreadable. "No trips" would silently leave the car
-            # uncharged, so report it; the EOS package then uses its fallback.
+            # uncharged, so report it; the EOS package then uses its fallback. It stays like that, also over
+            # restarts, until the user says that the trips are complete again (`async_confirm_trips`).
             self.status = STATUS_TRIPS_LOST
-            _LOGGER.error("The stored trips are missing or unreadable; EOS uses its fallback until a trip is saved")
+        else:
+            await self.async_save()
+            self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, CONF_INITIALIZED: True})
+        if self.status == STATUS_OK:
+            ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
+        else:
+            _LOGGER.error("The stored trips were missing or unreadable; EOS uses its fallback until they are confirmed")
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
@@ -123,9 +130,6 @@ class TripManager:
                 severity=ir.IssueSeverity.ERROR,
                 translation_key=STATUS_TRIPS_LOST,
             )
-        else:
-            await self.async_save()
-            self.hass.config_entries.async_update_entry(self.entry, data={**self.entry.data, CONF_INITIALIZED: True})
         self.refresh()
 
         self.entry.async_on_unload(async_track_time_change(self.hass, self._on_time, second=0))
@@ -151,9 +155,17 @@ class TripManager:
     def _holiday(self) -> Holiday:
         return self.holidays.name if self.holidays else no_holiday
 
+    def _load(self, data: dict[str, Any]) -> None:
+        self.book = TripBook([Trip.from_dict(item) for item in data["trips"]], self._holiday)
+        self.limits.load(data.get("limits", {}))
+        self.calendar.load(data.get("calendars", {}))
+        if data.get("lost"):
+            self.status = STATUS_TRIPS_LOST
+
     async def async_save(self) -> None:
         await self._store.async_save(
             {
+                "lost": self.status == STATUS_TRIPS_LOST,  # reading a calendar also saves: that brings no trips back
                 "trips": [trip.as_dict() for trip in self.book.own],
                 "limits": self.limits.as_dict(),
                 "calendars": self.calendar.as_dict(),
@@ -163,19 +175,45 @@ class TripManager:
     async def async_set_back_for_good(self) -> None:
         """When the integration is removed."""
         if data := await self._store.async_load():
-            self.book = TripBook([Trip.from_dict(item) for item in data["trips"]])
-            self.limits.load(data.get("limits", {}))
-            self.calendar.load(data.get("calendars", {}))
+            self._load(data)
             if self.limits.records:
                 await self.limits.async_set_back()
+                self._tell_what_is_left()
+
+    def _tell_what_is_left(self) -> None:
+        """A limit that could not be set back: nobody tries again. A repair issue would go with the integration."""
+        german = self.hass.config.language.startswith("de")
+        left = [
+            f"- {self.limits.name(e)} (`{e}`): {r['previous']:g} %"
+            for e, r in self.limits.records.items()
+            if (value := self.limits.value(e)) is None or abs(value - r["set"]) >= 0.01
+        ]
+        if not left:
+            return
+        persistent_notification.async_create(
+            self.hass,
+            (
+                "Car Planner for EOS wurde entfernt, konnte aber eine angehobene Ladegrenze nicht zurücksetzen. "
+                "Bitte von Hand einstellen:\n\n"
+                if german
+                else "Car Planner for EOS was removed, but could not set a raised charge limit back. "
+                "Please set it by hand:\n\n"
+            )
+            + "\n".join(left),
+            title="Ladegrenze noch angehoben" if german else "Charge limit still raised",
+            notification_id=f"{DOMAIN}_limits_left",
+        )
 
     async def async_changed(self) -> None:
         """Store and publish after an edit."""
         await self.async_save()
-        if self.status != STATUS_OK:
-            self.status = STATUS_OK
-            ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
         self.refresh(trips_changed=True)
+
+    async def async_confirm_trips(self) -> None:
+        """The user says: after the loss, the trips are complete again (or there are none). Ends the fallback."""
+        self.status = STATUS_OK
+        ir.async_delete_issue(self.hass, DOMAIN, STATUS_TRIPS_LOST)
+        await self.async_changed()
 
     # ---- settings ----
 
@@ -280,8 +318,9 @@ class TripManager:
     @property
     def goal_settings(self) -> Settings:
         limit = self.limits._lowest({e: self.limits.value(e) for e in self.limit_entities})  # as they are now
+        minimum = self._option(CONF_MIN_LEVEL)
         return Settings(
-            minimum=float(self._option(CONF_MIN_LEVEL) or DEFAULT_MIN_LEVEL),
+            minimum=DEFAULT_MIN_LEVEL if minimum is None else float(minimum),  # 0 % is allowed
             maximum=limit.level if limit else 100.0,
             default_level=self.default_level,
             fallback_time=time.fromisoformat(self._option(CONF_FALLBACK_TIME) or DEFAULT_FALLBACK_TIME),
@@ -358,20 +397,20 @@ class TripManager:
             for occ in self.book.occurrences(local_now, local_now + WARN_AHEAD)
             if self.warn and self.limits.trip_state(occ) == "over"
         ]
-        for listener, only_trips in list(self._listeners):
-            if trips_changed or not only_trips:
-                listener()
+        for listener in list(self._listeners):
+            listener()
+        if trips_changed:
+            async_dispatcher_send(self.hass, SIGNAL_CHANGED)
 
     @callback
-    def async_listen(self, listener: Callable[[], None], *, only_trips: bool = False) -> CALLBACK_TYPE:
-        """Call `listener` on every refresh, or only after edits."""
-        item = (listener, only_trips)
-        self._listeners.append(item)
+    def async_listen(self, listener: Callable[[], None]) -> CALLBACK_TYPE:
+        """Call `listener` on every refresh."""
+        self._listeners.append(listener)
 
         @callback
         def stop() -> None:
-            if item in self._listeners:
-                self._listeners.remove(item)
+            if listener in self._listeners:
+                self._listeners.remove(listener)
 
         return stop
 

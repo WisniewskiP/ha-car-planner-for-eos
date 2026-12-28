@@ -23,6 +23,7 @@ NOW = "2026-12-16T12:00:00+01:00"  # a Wednesday
 EOS = "http://eos.test:8503"
 CARS = f"{EOS}/v1/config/devices/electric_vehicles"
 CAR = f"{CARS}/my_car"
+HEALTH = f"{EOS}/v1/health"
 KEYS = ("min_soc_percentage", "max_soc_percentage", "min_soc_deadline_datetime", "charge_start_datetime")
 DELIVERY = "sensor.eos_car_planner_delivery"
 LIMITS = {
@@ -85,6 +86,17 @@ def test_goal_fallback_every_day_at_the_set_time():
     assert fallback_departure(at("2027-03-27T08:00:00+01:00"), BERLIN, time(7)).isoformat() == "2027-03-28T07:00:00+02:00"
 
 
+def test_goal_fallback_knows_an_earlier_or_more_demanding_trip():
+    """Trips lost, some entered again: they count too, whatever charges earlier and more."""
+    plan = Plan(next=occ("Early", "2026-12-17T05:00"), needed_level=85)
+    goal = eos_goal(plan, False, at(NOW), BERLIN, SETTINGS, True, timedelta(hours=36))
+    assert (goal.deadline.isoformat(), goal.min_level, goal.fallback) == ("2026-12-17T05:00:00+01:00", 85, True)
+    plan = Plan(next=occ("Late", "2026-12-17T09:00"), needed_level=40)
+    goal = eos_goal(plan, False, at(NOW), BERLIN, SETTINGS, True, timedelta(hours=36))
+    assert (goal.deadline.isoformat(), goal.min_level) == ("2026-12-17T07:00:00+01:00", 80)
+    assert ez_goal(plan, False, at(NOW), BERLIN, SETTINGS).level == 80
+
+
 def test_goal_charge_start_while_away():
     away = Plan(
         next=occ("Office", "2026-12-23T07:00"), needed_level=80,
@@ -115,7 +127,7 @@ def test_ez_goal():
 
 
 class FakeEos:
-    """The car device of EOS: GET it, PUT one key."""
+    """The car device of EOS: GET it, PUT one key. `restart()` brings the values of its file back."""
 
     def __init__(self, aioclient_mock) -> None:
         self.car = {
@@ -124,6 +136,10 @@ class FakeEos:
         }
         self.puts: list[tuple[str, object]] = []
         self.down = False
+        self.refuse = False
+        self.started_at: str | None = "2026-12-16T08:00:00+01:00"  # None: an EOS that does not tell
+        self.file = dict(self.car)
+        aioclient_mock.get(HEALTH, side_effect=self.health)
         aioclient_mock.get(CARS, json={"my_car": self.car})
         aioclient_mock.get(CAR, side_effect=self.get)
         for key in KEYS:
@@ -134,7 +150,18 @@ class FakeEos:
             return AiohttpClientMockResponse(method, url, exc=aiohttp.ClientConnectionError())
         return AiohttpClientMockResponse(method, url, json=dict(self.car))
 
+    async def health(self, method, url, data):
+        if self.down:
+            return AiohttpClientMockResponse(method, url, exc=aiohttp.ClientConnectionError())
+        return AiohttpClientMockResponse(method, url, json={"status": "alive", "started_at": self.started_at})
+
+    def restart(self, at: str) -> None:
+        self.car.update(self.file)
+        self.started_at = at
+
     async def put(self, method, url, data):
+        if self.refuse:
+            return AiohttpClientMockResponse(method, url, status=500)
         key = url.path.rsplit("/", 1)[1]
         self.car[key] = data
         self.puts.append((key, data))
@@ -201,17 +228,120 @@ async def test_eos_fallback_when_the_trips_are_lost(hass, fake_eos, ws, entry):
     assert hass.states.get(DELIVERY).attributes["fallback"] is True
 
 
-async def test_eos_another_writer_stops_the_sending(hass, fake_eos, ws, clock):
+def conflict_issue(hass):
+    return ir.async_get(hass).async_get_issue(DOMAIN, "delivery_conflict")
+
+
+async def test_eos_another_writer_pauses_the_sending(hass, fake_eos, ws, clock):
     await hass.async_block_till_done(wait_background_tasks=True)
-    for _ in range(3):
+    for _ in range(2):
         fake_eos.car["min_soc_percentage"] = 55  # e.g. EOS's adapter writes its value back
         await minute(hass, clock)
-    assert hass.states.get(DELIVERY).state == "conflict"
-    assert ir.async_get(hass).async_get_issue(DOMAIN, "delivery_conflict")
+        assert hass.states.get(DELIVERY).state == "ok"  # written again, without a word
+        assert fake_eos.car["min_soc_percentage"] == 30
+        assert conflict_issue(hass) is None
     fake_eos.car["min_soc_percentage"] = 55
+    await minute(hass, clock)
+    state = hass.states.get(DELIVERY)
+    assert state.state == "conflict"
+    assert state.attributes["overwritten"] == {
+        "value": "min_soc_percentage", "wanted": 30, "found": 55, "at": "2026-12-16T12:03:00+01:00",
+    }
+    assert state.attributes["retry_at"] == "2026-12-16T13:03:00+01:00"
+    assert conflict_issue(hass).translation_placeholders == {
+        "value": "min_soc_percentage", "wanted": "30", "found": "55", "time": "12:03",
+    }
     fake_eos.puts.clear()
+    await minute(hass, clock, 58)
+    assert fake_eos.puts == []  # paused
+
+    # an hour later: once more. Overwritten again: at once the next pause, the warning stays
     await minute(hass, clock, 2)
-    assert fake_eos.puts == []  # stopped
+    assert (fake_eos.car["min_soc_percentage"], hass.states.get(DELIVERY).state) == (30, "ok")
+    assert conflict_issue(hass)  # not over yet
+    fake_eos.car["min_soc_percentage"] = 55
+    await minute(hass, clock)
+    assert hass.states.get(DELIVERY).state == "conflict"
+
+    # the other writer is gone: the next try lasts, and an hour later the warning goes
+    await minute(hass, clock, 61)
+    assert (fake_eos.car["min_soc_percentage"], hass.states.get(DELIVERY).state) == (30, "ok")
+    assert conflict_issue(hass)
+    await minute(hass, clock, 61)
+    assert conflict_issue(hass) is None
+    assert hass.states.get(DELIVERY).attributes["overwritten"] is None
+
+
+async def test_a_conflict_shows_in_the_card(hass, fake_eos, ws, clock):
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert (await ws("list", start="2026-12-16", end="2026-12-17"))["result"]["delivery"]["state"] == "ok"
+    for _ in range(3):
+        fake_eos.car["min_soc_percentage"] = 55
+        await minute(hass, clock)
+    delivery = (await ws("list", start="2026-12-16", end="2026-12-17"))["result"]["delivery"]
+    assert (delivery["state"], delivery["target"], delivery["warning"]) == ("conflict", "eos", True)
+    assert delivery["overwritten"]["found"] == 55
+
+
+async def test_eos_restarts_are_no_other_writer(hass, fake_eos, ws, clock):
+    await hass.async_block_till_done(wait_background_tasks=True)
+    for n in range(5):
+        fake_eos.restart(f"2026-12-16T12:0{n}:30+01:00")
+        await minute(hass, clock)
+        assert (fake_eos.car["min_soc_percentage"], hass.states.get(DELIVERY).state) == (30, "ok")
+    assert hass.states.get(DELIVERY).attributes["overwritten"] is None
+
+
+async def test_eos_that_does_not_tell_its_start(hass, fake_eos, ws, clock):
+    """Restarts then look like another writer: a pause, not the end."""
+    fake_eos.started_at = None
+    await hass.async_block_till_done(wait_background_tasks=True)
+    for _ in range(3):
+        fake_eos.restart(None)
+        await minute(hass, clock)
+    assert hass.states.get(DELIVERY).state == "conflict"
+    await minute(hass, clock, 61)
+    assert (fake_eos.car["min_soc_percentage"], hass.states.get(DELIVERY).state) == (30, "ok")
+
+
+async def test_eos_refuses_for_a_while(hass, fake_eos, ws, clock):
+    """One foreign value and then failing PUTs: a failure, not a conflict."""
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake_eos.car["min_soc_percentage"] = 55
+    fake_eos.refuse = True
+    await minute(hass, clock, 10)
+    state = hass.states.get(DELIVERY)
+    assert (state.state, state.attributes["detail"]) == ("failed", "http_500")
+    fake_eos.refuse = False
+    await minute(hass, clock)
+    assert (fake_eos.car["min_soc_percentage"], hass.states.get(DELIVERY).state) == (30, "ok")
+
+
+async def test_eos_car_away_for_hours(hass, fake_eos, ws, entry, clock):
+    """Late or without a known return: the charge start moves along, which is not another writer."""
+    await hass.async_block_till_done(wait_background_tasks=True)
+    clock.move_to("2026-12-16T18:05:00+01:00")
+    hass.states.async_set("device_tracker.car", "not_home")
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "home_entity": "device_tracker.car"})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    fake_eos.puts.clear()
+    for _ in range(180):
+        await minute(hass, clock)
+        assert hass.states.get(DELIVERY).state == "ok"
+        assert at(fake_eos.car["charge_start_datetime"]) > at("2026-12-16T18:45:00+01:00")
+    assert len(fake_eos.puts) == 180 // 15  # and EOS does not plan anew every minute
+    assert (await ws("save", trip=TOMORROW))["success"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake_eos.car["min_soc_deadline_datetime"] == "2026-12-17T07:00:00+01:00"
+    assert fake_eos.car["min_soc_percentage"] == 85
+
+
+async def test_minimum_of_zero_percent(hass, fake_eos, ws, entry):
+    hass.config_entries.async_update_entry(entry, options={**entry.data, "min_level": 0})
+    await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert fake_eos.car["min_soc_percentage"] == 0
 
 
 async def test_eos_unreachable(hass, fake_eos, ws, clock):
@@ -337,11 +467,50 @@ async def test_energiezentrale_refused(hass, ez, ez_entry, berlin, clock):
     assert (state.state, state.attributes["detail"]) == ("failed", "refused_level")
 
 
+async def test_energiezentrale_other_errors_and_pause(hass, ez, ez_entry, berlin, clock):
+    assert await hass.config_entries.async_setup(ez_entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    manager = ez_entry.runtime_data
+    manager.status = STATUS_TRIPS_LOST
+    manager.refresh()
+    await minute(hass, clock)
+    assert hass.states.get(DELIVERY).state == "ok"
+
+    async def broken(call):
+        raise aiohttp.ClientConnectionError("gone")
+
+    async def works(call):
+        hass.states.async_set(EZ["number"], str(call.data["value"]))
+
+    # changed once, then the writes fail with an error that is not Home Assistant's: failed, no conflict
+    hass.services.async_register("number", "set_value", broken)
+    hass.states.async_set(EZ["number"], "50")
+    await minute(hass, clock, 6)
+    state = hass.states.get(DELIVERY)
+    assert (state.state, state.attributes["detail"]) == ("failed", "refused_level")
+    hass.services.async_register("number", "set_value", works)
+    await minute(hass, clock, 2)
+    assert (hass.states.get(EZ["number"]).state, hass.states.get(DELIVERY).state) == ("80", "ok")
+
+    # really another writer: a pause of an hour
+    for _ in range(6):
+        hass.states.async_set(EZ["number"], "50")
+        await minute(hass, clock)
+        if hass.states.get(DELIVERY).state == "conflict":
+            break
+        await minute(hass, clock)
+    assert hass.states.get(DELIVERY).state == "conflict"
+    assert hass.states.get(DELIVERY).attributes["overwritten"]["value"] == "level"
+    await minute(hass, clock, 61)
+    assert (hass.states.get(EZ["number"]).state, hass.states.get(DELIVERY).state) == ("80", "ok")
+
+
 # ---- settings ----
 
 
 def quiet_eos(aioclient_mock, car: str) -> None:
     """The entry starts sending after the flow; answer it."""
+    aioclient_mock.get(HEALTH, json={"status": "alive"})
     aioclient_mock.get(f"{CARS}/{car}", json={})
     for key in KEYS:
         aioclient_mock.put(f"{CARS}/{car}/{key}", json={})

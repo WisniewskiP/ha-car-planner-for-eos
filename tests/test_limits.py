@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 
+import aiohttp
 import pytest
 from homeassistant.core import Context
 from homeassistant.exceptions import HomeAssistantError
@@ -463,6 +464,82 @@ async def test_removing_the_integration_sets_back(hass, limits, car, planner, ws
     await hass.config_entries.async_remove(entry.entry_id)
     await settle(hass)
     assert (car.shown, planner.shown) == (80, 80)
+    assert not removal_notices(hass)
+
+
+def removal_notices(hass):
+    from homeassistant.components import persistent_notification
+
+    return persistent_notification._async_get_or_create_notifications(hass)
+
+
+async def test_removing_the_integration_when_the_car_refuses(hass, limits, car, planner, ws, entry):
+    uid = await add(hass, ws)
+    await tick(ws, uid)
+    await settle(hass)
+    car.mode = "refuse"
+    await hass.config_entries.async_remove(entry.entry_id)
+    await settle(hass)
+    assert (car.shown, planner.shown) == (100, 80)
+    (notice,) = removal_notices(hass).values()  # nobody tries again, so the user must know
+    assert CAR in notice["message"] and "80" in notice["message"] and PLANNER not in notice["message"]
+
+
+# ---- a car that rounds, and errors from its integration ----
+
+
+async def test_a_car_that_rounds_is_set_back(hass, limits, car, planner, ws, run):
+    """Its entity says steps of 1, but the car only knows steps of 10."""
+    car.attributes["step"] = 1
+    car.show(80)
+    write = car.write
+
+    async def rounding(value):
+        await write(value)
+        car.by_hand(-(-value // 10) * 10)
+
+    car.write = rounding
+    await add(hass, ws, level=85, raise_limit=True)
+    assert car.shown == 90
+    await run(20)
+    assert (car.shown, car.writes) == (90, [85])  # not written again and again
+    raised = (await listing(ws))["raised"]
+    assert (raised["by_hand"], raised["problems"]) == ([], [])
+    await run(20 * 60, 5)
+    assert (car.shown, planner.shown, car.writes) == (80, 80, [85, 80])
+    assert (await listing(ws))["raised"] is None
+
+
+async def test_a_car_that_rounds_the_old_value_too(hass, limits, car, ws, run):
+    car.attributes["step"] = 1
+    car.by_hand(73)
+    write = car.write
+
+    async def rounding(value):
+        await write(value)
+        car.by_hand(-(-value // 10) * 10)
+
+    car.write = rounding
+    await add(hass, ws, level=95, raise_limit=True)
+    assert car.shown == 100
+    await run(21 * 60, 5)
+    assert (car.shown, car.writes) == (80, [95, 73])  # as near as the car can
+    assert (await listing(ws))["raised"] is None
+
+
+async def test_an_unexpected_error_does_not_stop_the_other_limit(hass, limits, car, planner, ws, run):
+    async def broken(value):
+        car.writes.append(value)
+        raise aiohttp.ClientConnectionError("cloud gone")
+
+    write, car.write = car.write, broken
+    await add(hass, ws, raise_limit=True)
+    assert planner.shown == 95
+    (problem,) = (await listing(ws))["raised"]["problems"]
+    assert (problem["name"], problem["kind"], problem["detail"]) == (CAR, "failed", "cloud gone")
+    car.write = write
+    await run(6)
+    assert car.shown == 100
 
 
 # ---- settings ----

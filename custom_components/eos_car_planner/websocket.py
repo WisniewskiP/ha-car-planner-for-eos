@@ -16,9 +16,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MAX_LIST_DAYS
+from .const import DOMAIN, MAX_LIST_DAYS, SIGNAL_CHANGED
 from .limits import Limit, trip_key
 from .manager import TripManager
 from .model import SCOPE_ALL, SCOPE_ONE, SCOPES, Occurrence, Trip, TripError, TripInput
@@ -53,7 +54,9 @@ DAY = vol.Any(None, cv.date)
 
 
 def async_register_commands(hass: HomeAssistant) -> None:
-    for command in (ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore, ws_drive, ws_retry, ws_set_back):
+    for command in (
+        ws_list, ws_subscribe, ws_save, ws_cancel, ws_restore, ws_drive, ws_retry, ws_set_back, ws_confirm_trips,
+    ):
         websocket_api.async_register_command(hass, command)
 
 
@@ -135,6 +138,19 @@ def _limit(limit: Limit | None) -> dict[str, Any] | None:
     return {"level": limit.level, "name": limit.name} if limit else None
 
 
+def _delivery(manager: TripManager) -> dict[str, Any] | None:
+    """With "Send the plan to" EOS or Energiezentrale: does it arrive, or does something else change it?"""
+    if (sender := manager.sender) is None:
+        return None
+    return {
+        "target": sender.target,
+        "state": sender.state,
+        "overwritten": sender.overwritten,
+        "retry_at": sender.retry_at.isoformat() if sender.retry_at else None,
+        "warning": sender.overwritten is not None,
+    }
+
+
 def _trip(trip: Trip) -> dict[str, Any]:
     first = trip.base_occurrence(trip.departure.date())
     return {
@@ -185,6 +201,7 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
             "raised": manager.limits.describe(),
             "holidays": {"country": manager.holidays.country, "region": manager.holidays.region} if manager.holidays else None,
             "status": manager.status,
+            "delivery": _delivery(manager),
             "calendars": [
                 {"entity_id": e, "name": _name(manager, e), "state": manager.calendar.state(e)}
                 for e in manager.calendars
@@ -198,14 +215,14 @@ def ws_list(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/subscribe"})
 @callback
 def ws_subscribe(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Tell the card when the trips were changed (also from another device)."""
-    manager = _manager(hass, connection, POLICY_READ)
+    """Tell the card when the trips were changed (also from another device, and after a reload)."""
+    _manager(hass, connection, POLICY_READ)
 
     @callback
     def changed() -> None:
         connection.send_message(websocket_api.event_message(msg["id"], {"changed": True}))
 
-    connection.subscriptions[msg["id"]] = manager.async_listen(changed, only_trips=True)
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_CHANGED, changed)
     connection.send_result(msg["id"])
 
 
@@ -278,6 +295,14 @@ def ws_restore(manager: TripManager, msg: dict[str, Any]) -> None:
 def ws_drive(manager: TripManager, msg: dict[str, Any]) -> None:
     """Drive anyway on a public holiday, or skip it again."""
     manager.book.drive(msg["uid"], msg["day"], msg["drive"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/confirm_trips"})
+@websocket_api.async_response
+async def ws_confirm_trips(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """After a loss: the trips are complete again."""
+    await _manager(hass, connection, POLICY_CONTROL).async_confirm_trips()
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/retry"})

@@ -37,6 +37,8 @@ SIX_PM = time(18, 0)
         ("Car: 0", Marker(None, False, unreadable=True)),
         ("<p>Agenda</p><p>Car: 85 %</p>", Marker(85, False)),
         ("Line one<br>car: 65", Marker(65, False)),
+        ("Car:&nbsp;80 %", Marker(80, False)),  # HTML signs without any tag
+        ("Car:\u00a075&nbsp;+", Marker(75, True)),
     ],
 )
 def test_marker(description, expected):
