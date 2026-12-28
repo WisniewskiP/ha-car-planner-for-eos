@@ -10,7 +10,7 @@ Plan car trips on a dashboard: single ones and repeating ones. The trips tell [A
 
 > **Status:** version 0.10.0, early. Used in one home, with one car.
 >
-> - **Default mode, Home Assistant sensors:** EOS 0.4.1 has planned with the planner's values in a real home since 23 December 2026.
+> - **Default mode, Home Assistant sensors:** EOS (0.4.1, now 0.4.2) has planned with the planner's values in a real home since 23 December 2026.
 > - **EOS directly and EOS Energiezentrale:** automated tests, plus a few minutes each in a development system (EOS 0.4.0, Energiezentrale's main branch of 19 December 2026). Never used for real charging.
 > - **Raising the charge limit:** automated tests and a simulated car. In the one real test (a Škoda, limit raised from 80 to 90 %), Home Assistant showed the new limit, but **the car still stopped at 80 %**. It went on charging only after the limit for the home location was set to 90 % in the car's app. Home Assistant's Škoda integration cannot change that limit (as of December 2026). If your car has charge limits per location, use the setting "Limit set in the car's app", and try it with your car before you rely on it.
 > - **Trips from calendars:** automated tests, a Local Calendar, and CalDAV calendars.
@@ -52,6 +52,8 @@ Needs Home Assistant 2026.12 or later.
 2. Settings → Devices & services → Add integration → **Car Planner for EOS**.
 3. Add the card **Car Planner for EOS** to a dashboard (`type: custom:eos-car-planner-card`). The integration loads it by itself; no resource is needed. `dashboard/car-trips.json` is a ready-made dashboard.
 4. Tell EOS: see [Where the plan goes](#where-the-plan-goes). **Without this step EOS knows nothing about the trips.**
+
+**Updating:** replace the files (HACS does it), restart Home Assistant. Your trips and settings stay. If you use the package `eos/car_to_eos.yaml`, compare your copy with the new one: HACS does not update it.
 
 If a phone shows "Configuration error" instead of the card after an installation or update, close the Home Assistant app completely and open it again.
 
@@ -133,7 +135,7 @@ If a trip needs more than the limit, its dialog shows the checkbox **Raise the c
 | `sensor.eos_car_planner_expected_return` | Return of the trip under way, otherwise of the next one. |
 | `binary_sensor.eos_car_planner_charge_limit_too_low` | On when a trip of the next 14 days needs more than the limit and nothing raises it. Always off when the warning is turned off. |
 | `calendar.eos_car_planner_trips` | All trips. |
-| `sensor.eos_car_planner_delivery` | Only with "EOS directly" or "EOS Energiezentrale": `ok`, `waiting`, `failed`, `conflict` (stopped: something else changes the goal) or `goal_list` (stopped: Energiezentrale uses a goal list). Attributes: the goal sent, whether it is the fallback, the last success. |
+| `sensor.eos_car_planner_delivery` | Only with "EOS directly" or "EOS Energiezentrale": `ok`, `waiting`, `failed`, `conflict` (paused for an hour: something else changes the goal) or `goal_list` (stopped: Energiezentrale uses a goal list). Attributes: the goal sent, whether it is the fallback, the last success, and with a conflict what was changed (`overwritten`) and the next try (`retry_at`). |
 
 ## Where the plan goes
 
@@ -206,7 +208,6 @@ Everything else in EOS (forecasts, prices, battery, household load) is independe
 
 **3. Not included: carrying out the plan.** EOS only plans. It writes its decision for the car to `sensor.eos_<car>`, and something else has to start and stop the wallbox accordingly, e.g. your own automation.
 
-
 ```
 trips → sensor.eos_car_planner_* → eos/car_to_eos.yaml → sensor.car_for_eos_* → EOS
 ```
@@ -269,11 +270,11 @@ An event is a trip when **a line of its description** starts with the marker wor
 
 ## Similar projects
 
-As of December 2026, from their descriptions only, except Energiezentrale, whose code was read and which was tried in dev.
+As of December 2026, from their descriptions only, except Energiezentrale, whose code was read and which was tried in a development system.
 
 | Project | Licence | What it does | Main difference |
 |---|---|---|---|
-| [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (before: [szech77/HA_EOS_Akkodoktor_Energiezentrale](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale)) | Apache-2.0 | EOS's official Home Assistant integration since December 2026: set-up, control of battery and wallbox, panel; up to 32 charging goals per car, once or weekly | Covers much more than the car. Its code (read on 19 December 2026) has no exceptions for single dates, holidays can only add days, and it does not raise the car's charge limit. It sends only the earliest goal. The planner can feed it: "Send the plan to: EOS Energiezentrale". Tried in dev. |
+| [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (before: [szech77/HA_EOS_Akkodoktor_Energiezentrale](https://github.com/szech77/HA_EOS_Akkodoktor_Energiezentrale)) | Apache-2.0 | EOS's official Home Assistant integration since December 2026: set-up, control of battery and wallbox, panel; up to 32 charging goals per car, once or weekly | Covers much more than the car. Its code (read on 19 December 2026) has no exceptions for single dates, holidays can only add days, and it does not raise the car's charge limit. It sends only the earliest goal. The planner can feed it: "Send the plan to: EOS Energiezentrale". Tried in a development system. |
 | [Home-Assistant-EV-Scheduler](https://github.com/BarBaar44/Home-Assistant-EV-Scheduler) | MIT | Trips from a card or by inviting the car to a meeting; raises the car's limit for a trip and restores it | For evcc or a plan sensor, not for EOS. Needs a mailbox. |
 | [charge-ahead](https://github.com/FariSoftware/charge-ahead) | MIT | Trips from any Home Assistant calendar; can write charge level and departure to other entities | Not made for EOS. |
 | [ha-ev-trip-planner](https://github.com/informatico-madrid/ha-ev-trip-planner) | MIT | One-off and repeating trips | For EMHASS, not for EOS. |
@@ -304,7 +305,7 @@ The tests:
 
 `py tools/fake_eos.py` is a fake EOS with one car for trying "EOS directly" in a development Home Assistant (reached from its container at `http://host.docker.internal:8599`).
 
-The card is checked in a browser with made-up trips: `py tools/check_card.py` (needs Microsoft Edge). `tools/card_demo.html` shows it in a browser with made-up trips, without Home Assistant (`?lang=de`, `?dark=1`, `?form=1`). `py tools/screenshots.py` makes the pictures above from it.
+The card is checked in a browser with made-up trips: `py tools/check_card.py` (needs Microsoft Edge). `tools/card_demo.html` shows it in a browser with made-up trips, without Home Assistant (`?lang=de`, `?dark=1`, `?form=1`, `?hand=1`, `?lost=1`, `?conflict=1`). `py tools/screenshots.py` makes the pictures above from it.
 
 ## Licence
 
