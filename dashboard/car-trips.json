@@ -1,8 +1,8 @@
 {
-  "title": "Car trips",
+  "title": "Car Planner",
   "views": [
     {
-      "title": "Car trips",
+      "title": "Car Planner",
       "path": "trips",
       "icon": "mdi:car-clock",
       "type": "sections",

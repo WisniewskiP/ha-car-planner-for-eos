@@ -8,7 +8,7 @@
 
 Plan car trips on a dashboard: single ones and repeating ones. The trips tell [Akkudoktor EOS](https://github.com/Akkudoktor-EOS/EOS) by when to charge the car, and how far: through EOS's Home Assistant adapter, directly over EOS's API, or through [EOS Energiezentrale](https://github.com/Akkudoktor-EOS/EOS-Energiezentrale) (see [Where the plan goes](#where-the-plan-goes)). If a trip needs more than the charge limit, the planner can raise the limit for that trip and set it back afterwards.
 
-> **Status:** version 0.9.0, early. Used in one home, with one car.
+> **Status:** version 0.10.0, early. Used in one home, with one car.
 >
 > - **Default mode, Home Assistant sensors:** EOS 0.4.1 has planned with the planner's values in a real home since 23 December 2026.
 > - **EOS directly and EOS Energiezentrale:** automated tests, plus a few minutes each in a development system (EOS 0.4.0, Energiezentrale's main branch of 19 December 2026). Never used for real charging.
@@ -30,6 +30,7 @@ The trips in the pictures are made up.
 | Cancel | ✔ removed | ✔ removed | ✔ | ✔ stays in the list as "cancelled", can be restored |
 
 - **Trip:** name, departure, expected return (optional), charge level at departure (empty = default), and, if it needs more than the charge limit, whether to raise the limit for it.
+- **After the departure:** a trip can still be edited, e.g. to enter a later return. Its departure stays, or moves to a time that is still ahead.
 - **Quick choices:** buttons for the charge level (e.g. 60 %, 70 %, 80 %) and for the trip length (e.g. 2 h, 4 h, 1 day). A length button sets the return to the departure plus that time, in wall-clock time. Both lists are set in the settings.
 - **Public holidays:** a series can skip them, see below.
 - **List:** next 7 days, next 30 days, or your own number of days or date range. The browser remembers the filter.
@@ -299,11 +300,11 @@ The tests:
 - `tests/test_calendar_trips.py`: the marker line, events to trips (time zones, all-day, unknown return, ids);
 - `tests/test_calendar_source.py`: calendars inside Home Assistant with a fake calendar: read-only trips, changes and deletions follow, an unreachable calendar keeps its trips, restart, settings;
 - `tests/test_presets.py`: the quick-choice lists: parsing, the settings check, what the card gets;
-- `tests/test_outputs.py`: "Send the plan to": the goal rules, EOS directly against a fake EOS (only differences written, another writer, unreachable, presence, fallback), Energiezentrale with fake entities (goal list, refused value), and the settings.
+- `tests/test_outputs.py`: "Send the plan to": the goal rules, EOS directly against a fake EOS (only differences written, another writer, restarts, failing writes, the car away for hours, unreachable, presence, fallback), Energiezentrale with fake entities (goal list, refused value), and the settings.
 
 `py tools/fake_eos.py` is a fake EOS with one car for trying "EOS directly" in a development Home Assistant (reached from its container at `http://host.docker.internal:8599`).
 
-The card has no automated tests. `tools/card_demo.html` shows it in a browser with made-up trips, without Home Assistant (`?lang=de`, `?dark=1`, `?form=1`). `py tools/screenshots.py` makes the pictures above from it.
+The card is checked in a browser with made-up trips: `py tools/check_card.py` (needs Microsoft Edge). `tools/card_demo.html` shows it in a browser with made-up trips, without Home Assistant (`?lang=de`, `?dark=1`, `?form=1`). `py tools/screenshots.py` makes the pictures above from it.
 
 ## Licence
 

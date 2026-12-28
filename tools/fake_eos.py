@@ -21,6 +21,7 @@ CAR = {
     "charge_start_datetime": None,
 }
 BASE = "/v1/config/devices/electric_vehicles"
+STARTED = time.strftime("%Y-%m-%dT%H:%M:%S%z")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -37,6 +38,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, {CAR_ID: CAR})
         elif self.path == f"{BASE}/{CAR_ID}":
             self._send(200, CAR)
+        elif self.path == "/v1/health":
+            self._send(200, {"status": "alive", "started_at": STARTED})
         else:
             self._send(404, {"detail": "not found"})
 
