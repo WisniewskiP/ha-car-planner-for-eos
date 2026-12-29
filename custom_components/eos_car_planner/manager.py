@@ -43,7 +43,6 @@ from .const import (
     CONF_REGION,
     CONF_WARN,
     DEFAULT_ARRIVAL_TIME,
-    DEFAULT_CALENDAR_MARKER,
     DEFAULT_FALLBACK_TIME,
     DEFAULT_LENGTH_PRESETS,
     DEFAULT_LEVEL_PRESETS,
@@ -277,7 +276,7 @@ class TripManager:
 
     @property
     def calendar_marker(self) -> str:
-        return clean_marker(self._option(CONF_CALENDAR_MARKER)) or DEFAULT_CALENDAR_MARKER
+        return clean_marker(self._option(CONF_CALENDAR_MARKER))
 
     @property
     def output(self) -> str:

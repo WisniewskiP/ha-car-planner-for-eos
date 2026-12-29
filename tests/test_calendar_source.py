@@ -257,6 +257,21 @@ async def test_marker_word_and_removed_calendar(hass, calendars):
     assert "calendars" not in hass.states.get(DEPARTURE).attributes
 
 
+async def test_calendars_need_a_marker_word(hass, calendars):
+    """There is no default word: without one, no event would ever be a trip, and nobody would notice."""
+    settings = {"warn": True, "auto_raise": False}
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    suggested = {str(k): (k.description or {}).get("suggested_value") for k in result["data_schema"].schema}
+    assert suggested["calendar_marker"] is None
+    for word in ({}, {"calendar_marker": ""}, {"calendar_marker": " : "}):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**settings, "calendars": [FAMILY], **word}
+        )
+        assert result["errors"] == {"calendar_marker": "calendar_marker_needed"}
+    done = await hass.config_entries.flow.async_configure(result["flow_id"], settings)  # no calendars: no word needed
+    assert done["type"] == "create_entry"
+
+
 async def test_options_flow_takes_calendars(hass, entry, calendars):
     await setup(hass, entry)
     result = await hass.config_entries.options.async_init(entry.entry_id)

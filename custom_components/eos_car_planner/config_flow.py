@@ -29,6 +29,7 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
+from .calendar_trips import clean_marker
 from .const import (
     CONF_ARRIVAL_TIME,
     CONF_AUTO_RAISE,
@@ -54,7 +55,6 @@ from .const import (
     CONF_REGION,
     CONF_WARN,
     DEFAULT_ARRIVAL_TIME,
-    DEFAULT_CALENDAR_MARKER,
     DEFAULT_FALLBACK_TIME,
     DEFAULT_LENGTH_PRESETS,
     DEFAULT_LEVEL_PRESETS,
@@ -80,7 +80,6 @@ CLEARABLE = (
 PRESETS = {
     CONF_LEVEL_PRESETS: DEFAULT_LEVEL_PRESETS,
     CONF_LENGTH_PRESETS: DEFAULT_LENGTH_PRESETS,
-    CONF_CALENDAR_MARKER: DEFAULT_CALENDAR_MARKER,
 }
 CLEARABLE_EOS = (CONF_EOS_CAR, CONF_HOME_ENTITY, CONF_PLUGGED_ENTITY)
 SCHEMA = vol.Schema(
@@ -100,7 +99,7 @@ SCHEMA = vol.Schema(
         vol.Optional(CONF_CALENDARS): EntitySelector(
             EntitySelectorConfig(domain="calendar", multiple=True, exclude_entities=[f"calendar.{DOMAIN}_trips"])
         ),
-        vol.Optional(CONF_CALENDAR_MARKER): TextSelector(),  # empty: the default word
+        vol.Optional(CONF_CALENDAR_MARKER): TextSelector(),  # no default; needed with calendars, see _errors()
         vol.Required(CONF_OUTPUT, default=OUTPUT_SENSORS): SelectSelector(
             SelectSelectorConfig(options=OUTPUTS, translation_key=CONF_OUTPUT, mode=SelectSelectorMode.LIST)
         ),
@@ -138,7 +137,9 @@ def _errors(user_input: dict[str, Any] | None) -> dict[str, str]:
         return errors
     if user_input[CONF_AUTO_RAISE] and not user_input.get(CONF_CAR_LIMIT_ENTITY):
         errors[CONF_AUTO_RAISE] = "car_limit_needed"
-    marker = (user_input.get(CONF_CALENDAR_MARKER) or "").strip().rstrip(":").strip()
+    marker = clean_marker(user_input.get(CONF_CALENDAR_MARKER))
+    if user_input.get(CONF_CALENDARS) and not marker:
+        errors[CONF_CALENDAR_MARKER] = "calendar_marker_needed"
     if marker and (len(marker) > 20 or any(c in marker for c in ":\n")):
         errors[CONF_CALENDAR_MARKER] = "invalid_calendar_marker"
     for key, parse, error in (

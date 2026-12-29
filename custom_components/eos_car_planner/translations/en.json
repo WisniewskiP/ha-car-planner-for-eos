@@ -31,7 +31,7 @@
           "length_presets": "Quick choices for how long a trip lasts; they set the return. Separated by commas, with m, h or d, e.g. 2h, 4h, 1d. Empty: no buttons.",
           "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car.",
           "calendars": "Home Assistant calendars to read trips from. An event is a trip if a line of its description starts with the marker word and a colon, e.g. \"Car: 80 %\"; a \"+\" at the end raises the charge limit. Change these trips in the calendar.",
-          "calendar_marker": "The word before the colon, e.g. Car or Auto; upper or lower case does not matter. Empty: Car."
+          "calendar_marker": "The word before the colon, e.g. Car or Auto; upper or lower case does not matter. Needed when calendars are chosen."
         }
       },
       "region": {
@@ -92,6 +92,7 @@
       "entity_missing": "This entity does not exist.",
       "invalid_level_presets": "Use whole numbers from 1 to 100, separated by commas, at most 8.",
       "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days.",
+      "calendar_marker_needed": "Enter the marker word: without it, no event would become a trip.",
       "invalid_calendar_marker": "One word or a few, without a colon, at most 20 characters."
     }
   },
@@ -125,7 +126,7 @@
           "length_presets": "Quick choices for how long a trip lasts; they set the return. Separated by commas, with m, h or d, e.g. 2h, 4h, 1d. Empty: no buttons.",
           "output": "\"Home Assistant sensors\": nothing is written; EOS reads the planner's sensors through its Home Assistant adapter and the EOS package. \"EOS directly\": the planner writes the car's charging goal into EOS. \"EOS Energiezentrale\": the planner sets Energiezentrale's charging goal, and Energiezentrale passes it to EOS. Only one of them may set the goal of a car.",
           "calendars": "Home Assistant calendars to read trips from. An event is a trip if a line of its description starts with the marker word and a colon, e.g. \"Car: 80 %\"; a \"+\" at the end raises the charge limit. Change these trips in the calendar.",
-          "calendar_marker": "The word before the colon, e.g. Car or Auto; upper or lower case does not matter. Empty: Car."
+          "calendar_marker": "The word before the colon, e.g. Car or Auto; upper or lower case does not matter. Needed when calendars are chosen."
         }
       },
       "region": {
@@ -183,6 +184,7 @@
       "entity_missing": "This entity does not exist.",
       "invalid_level_presets": "Use whole numbers from 1 to 100, separated by commas, at most 8.",
       "invalid_length_presets": "Use numbers with m, h or d, separated by commas, e.g. 2h, 4h, 1d; at most 8, each at most 60 days.",
+      "calendar_marker_needed": "Enter the marker word: without it, no event would become a trip.",
       "invalid_calendar_marker": "One word or a few, without a colon, at most 20 characters."
     }
   },

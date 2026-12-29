@@ -31,7 +31,7 @@
           "length_presets": "Schnellauswahl, wie lange eine Fahrt dauert; setzt die Rückkehr. Mit Kommas getrennt, mit m, h oder d, z. B. 2h, 4h, 1d. Leer: keine Schaltflächen.",
           "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen.",
           "calendars": "Home-Assistant-Kalender, aus denen Fahrten gelesen werden. Ein Termin ist eine Fahrt, wenn eine Zeile seiner Beschreibung mit dem Kennwort und einem Doppelpunkt beginnt, z. B. „Car: 80 %“; ein „+“ am Ende hebt das Ladelimit an. Diese Fahrten ändert man im Kalender.",
-          "calendar_marker": "Das Wort vor dem Doppelpunkt, z. B. Car oder Auto; Groß- und Kleinschreibung egal. Leer: Car."
+          "calendar_marker": "Das Wort vor dem Doppelpunkt, z. B. Car oder Auto; Groß- und Kleinschreibung egal. Nötig, wenn Kalender gewählt sind."
         }
       },
       "region": {
@@ -92,6 +92,7 @@
       "entity_missing": "Diese Entität gibt es nicht.",
       "invalid_level_presets": "Ganze Zahlen von 1 bis 100, mit Kommas getrennt, höchstens 8.",
       "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage.",
+      "calendar_marker_needed": "Kennwort eintragen: Ohne es würde kein Termin zu einer Fahrt.",
       "invalid_calendar_marker": "Ein Wort oder wenige, ohne Doppelpunkt, höchstens 20 Zeichen."
     }
   },
@@ -125,7 +126,7 @@
           "length_presets": "Schnellauswahl, wie lange eine Fahrt dauert; setzt die Rückkehr. Mit Kommas getrennt, mit m, h oder d, z. B. 2h, 4h, 1d. Leer: keine Schaltflächen.",
           "output": "„Home-Assistant-Sensoren“: Es wird nichts geschrieben; EOS liest die Sensoren des Planers über seinen Home-Assistant-Adapter und das EOS-Paket. „EOS direkt“: Der Planer schreibt das Ladeziel des Autos in EOS. „EOS Energiezentrale“: Der Planer setzt das Ladeziel der Energiezentrale, und die Energiezentrale gibt es an EOS weiter. Nur einer davon darf das Ziel eines Autos setzen.",
           "calendars": "Home-Assistant-Kalender, aus denen Fahrten gelesen werden. Ein Termin ist eine Fahrt, wenn eine Zeile seiner Beschreibung mit dem Kennwort und einem Doppelpunkt beginnt, z. B. „Car: 80 %“; ein „+“ am Ende hebt das Ladelimit an. Diese Fahrten ändert man im Kalender.",
-          "calendar_marker": "Das Wort vor dem Doppelpunkt, z. B. Car oder Auto; Groß- und Kleinschreibung egal. Leer: Car."
+          "calendar_marker": "Das Wort vor dem Doppelpunkt, z. B. Car oder Auto; Groß- und Kleinschreibung egal. Nötig, wenn Kalender gewählt sind."
         }
       },
       "region": {
@@ -183,6 +184,7 @@
       "entity_missing": "Diese Entität gibt es nicht.",
       "invalid_level_presets": "Ganze Zahlen von 1 bis 100, mit Kommas getrennt, höchstens 8.",
       "invalid_length_presets": "Zahlen mit m, h oder d, mit Kommas getrennt, z. B. 2h, 4h, 1d; höchstens 8, jede höchstens 60 Tage.",
+      "calendar_marker_needed": "Kennwort eintragen: Ohne es würde kein Termin zu einer Fahrt.",
       "invalid_calendar_marker": "Ein Wort oder wenige, ohne Doppelpunkt, höchstens 20 Zeichen."
     }
   },

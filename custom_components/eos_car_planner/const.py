@@ -5,7 +5,7 @@ from datetime import timedelta
 DOMAIN = "eos_car_planner"  # with the folder, entity ids, card type and storage: from the first name, never change
 NAME = "Car Planner for EOS"
 OLD_NAME = "EOS Car Planner"  # until 0.7.0
-VERSION = "0.10.0"  # keep equal to manifest.json; also used to refresh the card in browsers
+VERSION = "0.11.0"  # keep equal to manifest.json; also used to refresh the card in browsers
 
 CONF_DEFAULT_LEVEL_ENTITY = "default_level_entity"
 CONF_CAR_LIMIT_ENTITY = "car_limit_entity"
@@ -45,7 +45,6 @@ DEFAULT_LENGTH_PRESETS = "2h, 4h, 1d"
 # Trips from calendars: the calendars to read and the word that marks an event as a trip ("Car: 80 %").
 CONF_CALENDARS = "calendars"
 CONF_CALENDAR_MARKER = "calendar_marker"
-DEFAULT_CALENDAR_MARKER = "Car"
 CALENDAR_BEHIND = timedelta(days=7)  # read this far back (for the card) ...
 CALENDAR_AHEAD = timedelta(days=60)  # ... and this far ahead
 CALENDAR_EVERY_MIN = 5  # read every 5 minutes; every minute while a calendar fails or was never read
