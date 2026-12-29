@@ -56,7 +56,7 @@ After "this and all following", the series is two series: the part before and th
 Needs Home Assistant 2026.12 or later.
 
 1. Install the files, one of the two ways:
-   - **HACS:** ⋮ → Custom repositories → add `https://github.com/WisniewskiP/ha-car-planner-for-eos` with the type *Integration*, then download **Car Planner for EOS**.
+   - **Marketplace** (built into Home Assistant, it replaces HACS): Settings → Marketplace → *Add from link* → `https://github.com/WisniewskiP/ha-car-planner-for-eos`, type *Integration*, then install **Car Planner for EOS**. Adding from a link needs the Marketplace's GitHub connection.
    - **By hand:** copy `custom_components/eos_car_planner` to `/config/custom_components/`.
 
    Then restart Home Assistant.
@@ -64,7 +64,7 @@ Needs Home Assistant 2026.12 or later.
 3. Add the card **Car Planner for EOS** to a dashboard (`type: custom:eos-car-planner-card`). The integration loads it by itself; no resource is needed. `dashboard/car-trips.json` is a ready-made dashboard.
 4. Tell EOS: see [Where the plan goes](#where-the-plan-goes). **Without this step EOS knows nothing about the trips.**
 
-**Updating:** replace the files (HACS does it), restart Home Assistant. Your trips and settings stay. If you use the package `eos/car_to_eos.yaml`, compare your copy with the new one: HACS does not update it.
+**Updating:** install the update in the Marketplace (or replace the files by hand), then restart Home Assistant. Your trips and settings stay. If you use the package `eos/car_to_eos.yaml`, compare your copy with the new one: the Marketplace does not update it.
 
 If a phone shows "Configuration error" instead of the card after an installation or update, close the Home Assistant app completely and open it again.
 

@@ -1,3 +1,5 @@
-pytest-homeassistant-custom-component
-home-assistant-frontend
+# All fixed: the newest versions do not always fit together.
+pytest-homeassistant-custom-component==0.13.375
+home-assistant-frontend==20261125.6
+habluetooth==7.1.2  # the version this Home Assistant expects; 10 breaks the test fixtures
 holidays==0.109  # the version of Home Assistant 2026.12
