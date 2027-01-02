@@ -15,8 +15,8 @@ The trips in the pictures are made up.
 > **Not an official project:** this is an independent community project, not made, reviewed or supported by the makers of Akkudoktor EOS or by Home Assistant.
 >
 > **Early version,** used in one home with one car:
-> - **Through Home Assistant sensors** (the default): in use with EOS 0.4 since December 2026.
-> - **EOS directly, and EOS Energiezentrale:** only tested, never used for real charging.
+> - **Through Home Assistant sensors** (the default): in use since December 2026, with EOS 0.4 and since January 2027 with EOS 0.5.
+> - **EOS directly, and EOS Energiezentrale:** only tested (EOS directly with EOS 0.5.2), never used for real charging.
 > - **Raising the charge limit:** tested with a simulated car. A real Škoda showed the raised limit in Home Assistant, but still stopped at the limit set in its app for the home location, which Home Assistant cannot change. Try it with your car first. For such cars there is the setting "Limit set in the car's app".
 
 ## Contents
@@ -188,7 +188,7 @@ The setting **Send the plan to** has three choices. Only one is active, so a car
 **EOS directly**
 
 - Settings: EOS's address (e.g. `http://localhost:8503`), the car's device id in EOS (empty: the only car), the minimum level (30 %), the fallback departure (07:00), the usual return (18:00), and optionally a "car at home" entity (device tracker or person: `home`; binary sensor: `on`) and a "plugged in" entity (binary sensor `on`, or a sensor above 0 like a cable state). Without both, the car may always charge now.
-- Every minute the planner reads the car's device in EOS (`GET /v1/config/devices/electric_vehicles/<car>`) and writes only what differs, one key at a time (`PUT …/<car>/<key>`): `min_soc_percentage`, `max_soc_percentage`, `min_soc_deadline_datetime`, `charge_start_datetime`. Then it reads them back. It never touches anything else in EOS.
+- Every minute the planner reads the car's device in EOS (`GET /v1/config/devices/electric_vehicles/<car>`) and writes only what differs, one key at a time (`PUT …/<car>/<key>`): `min_soc_percentage`, `max_soc_percentage`, `min_soc_deadline_datetime`, `charge_start_datetime`. Then it reads them back. If EOS has a list of allowed host names (`server.trusted_hosts`, EOS 0.5), the name in the planner's EOS address must be in it. It never touches anything else in EOS.
 - The values follow the same rules as the package: the departure and level of [Which level and departure count](#which-level-and-departure-count), the minimum, the lowest charge limit as maximum, the charge start from the return, and the fallback. To keep EOS from planning anew every minute, a charge start that is already past, or moves by less than 15 minutes, and a "no trip" deadline beyond EOS's horizon are not rewritten.
 - **Before switching:** remove these four keys from EOS's Home Assistant adapter (`adapter/homeassistant/config_entity_ids`), or the adapter writes them back before every run. If Energiezentrale manages the same car, choose "EOS Energiezentrale" instead.
 - The values are changed in EOS's running configuration, not in its file. After an EOS restart the file's values come back for at most a minute, until the planner writes again.
@@ -216,7 +216,7 @@ This section is for the default choice, **Home Assistant sensors**. For the othe
 
 The planner itself works without EOS: its sensors (see [Entities](#entities)) can feed any other optimiser.
 
-Written for the EOS Home Assistant add-on 0.4 and Home Assistant 2026.12.
+Written for the EOS Home Assistant add-on 0.4 and 0.5, and Home Assistant 2026.12.
 
 **1. In the EOS configuration** (`EOS.config.json`, or `PUT /v1/config`). `<car>` is any device id you choose.
 

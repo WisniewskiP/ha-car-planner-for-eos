@@ -281,6 +281,10 @@ class EosSender(Sender):
                 return
         self.held = {key: have.get(key) for key in want}
         differing = [key for key in want if not self.same(key, have.get(key), want[key], now)]
+        # EOS refuses a minimum above the maximum, also for the moment between two writes
+        highest = have.get("max_soc_percentage")
+        if isinstance(highest, (int, float)) and want["max_soc_percentage"] > highest:
+            differing.sort(key=lambda key: key != "max_soc_percentage")
         for key in differing:
             del self.held[key]  # not known until it is read back: a refused or lost answer is no foreign change
             await self._request("PUT", f"{self.url}/{key}", want[key])

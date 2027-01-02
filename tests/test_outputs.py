@@ -163,6 +163,9 @@ class FakeEos:
         if self.refuse:
             return AiohttpClientMockResponse(method, url, status=500)
         key = url.path.rsplit("/", 1)[1]
+        new = {**self.car, key: data}
+        if new["min_soc_percentage"] > new["max_soc_percentage"]:  # as EOS 0.4.0 to 0.5.2
+            return AiohttpClientMockResponse(method, url, status=400)
         self.car[key] = data
         self.puts.append((key, data))
         return AiohttpClientMockResponse(method, url, json={})
@@ -208,6 +211,19 @@ async def test_eos_gets_the_goal(hass, fake_eos, ws):
     attributes = hass.states.get(DELIVERY).attributes
     assert (attributes["target"], attributes["fallback"]) == ("eos", False)
 
+
+
+async def test_eos_never_gets_a_minimum_above_the_maximum(hass, fake_eos, ws, clock):
+    """EOS checks every single value it gets, so the order matters, up and down."""
+    hass.states.async_set("input_number.car_for_eos_max_soc", "80")
+    assert (await ws("save", trip=TOMORROW))["success"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    levels = lambda: (fake_eos.car["min_soc_percentage"], fake_eos.car["max_soc_percentage"])  # noqa: E731
+    assert levels() == (80, 80)
+    for maximum, expected in (("90", (85, 90)), ("70", (70, 70)), ("90", (85, 90))):
+        hass.states.async_set("input_number.car_for_eos_max_soc", maximum)
+        await minute(hass, clock, 2)
+        assert (levels(), hass.states.get(DELIVERY).state) == (expected, "ok")
 
 
 async def test_eos_writes_only_differences(hass, fake_eos, ws, clock):

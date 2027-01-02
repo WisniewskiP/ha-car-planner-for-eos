@@ -50,6 +50,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"detail": "not found"})
             return
         value = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"null")
+        new = {**CAR, key: value}
+        if new["min_soc_percentage"] > new["max_soc_percentage"]:  # as EOS 0.4.0 to 0.5.2
+            self._send(400, {"detail": "min_soc_percentage must be <= max_soc_percentage"})
+            return
         CAR[key] = value
         print(f"{time.strftime('%H:%M:%S')} SET {key} = {value!r}", flush=True)
         self._send(200, {"devices": {"electric_vehicles": {CAR_ID: CAR}}})
